@@ -246,7 +246,28 @@ def session_factory():
 
 
 def init_db() -> None:
-    Base.metadata.create_all(engine())
+    database = engine()
+    if provider_name() == "turso":
+        with database.connect() as connection:
+            rows = connection.exec_driver_sql(
+                "SELECT s.name, p.name FROM sqlite_schema AS s "
+                "JOIN pragma_table_info(s.name) AS p "
+                "WHERE s.type = 'table' AND substr(s.name, 1, 7) <> 'sqlite_'"
+            )
+            columns_by_table = {}
+            for table, column in rows:
+                columns_by_table.setdefault(table, set()).add(column)
+        managed_tables = Base.metadata.tables
+        if columns_by_table and (
+            not columns_by_table.keys() & managed_tables.keys()
+            or any(
+                not set(managed_tables[table].columns.keys()).issubset(columns)
+                for table, columns in columns_by_table.items()
+                if table in managed_tables
+            )
+        ):
+            raise RuntimeError("The Turso database schema is incompatible with this ROOTS backend.")
+    Base.metadata.create_all(database)
 
 
 def provider_name() -> str:

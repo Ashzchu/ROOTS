@@ -98,7 +98,7 @@ def seed_if_empty(session) -> dict:
         return {"seeded": False, "items": count}
     if not SEED_PATH.exists():
         return {"seeded": False, "items": 0, "reason": "seed_atlas.json missing"}
-    data = json.loads(SEED_PATH.read_text())
+    data = json.loads(SEED_PATH.read_text(encoding="utf-8"))
     stories = data.get("stories", [])
     people = {p["id"]: p for p in data.get("contributors", [])}
 

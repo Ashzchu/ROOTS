@@ -150,12 +150,16 @@ the project root. The root `vercel.json` builds the React frontend and
 the FastAPI backend as separate services. Requests to `/api/` stay on the
 frontend origin so session cookies work without cross-origin settings.
 
-Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` as server-side environment
-variables for the production deployment. Use a separate database if
-you enable the API on preview deployments. The backend creates missing
-tables at startup and leaves existing records in place. For an empty
-database, import archive records and provision privileged accounts
+Set `VITE_API_BASE_URL=/` for the frontend build. Set `TURSO_DATABASE_URL`
+and `TURSO_AUTH_TOKEN` as server-side environment variables for the production
+deployment. Use a separate database if you enable the API on preview
+deployments. The backend checks the Turso schema before creating missing tables.
+The original archive schema requires its original backend or a data migration.
+For an empty database, import archive records and provision privileged accounts
 separately. Verify the deployment with `/api/health` and `/api/items?limit=3`.
+
+For a demo of the bundled archive, set the Vercel root directory to `roots/`
+and leave `VITE_API_BASE_URL` unset.
 
 For separate hosts, run `uvicorn backend.main:app` from `uploads/` and
 serve the Vite build from `roots/dist/`. Set `VITE_API_BASE_URL` at build
