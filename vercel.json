@@ -6,6 +6,14 @@
   },
   "rewrites": [
     { "source": "/api/(.*)", "destination": { "service": "backend" } },
+    {
+      "source": "/:page(explore|search|inventory|corroborate|libraries|contribute|sign-in|sign-up|forgot-password|terms|privacy)",
+      "destination": { "service": "frontend", "path": "/index.html" }
+    },
+    {
+      "source": "/:page(inventory|story)/:id",
+      "destination": { "service": "frontend", "path": "/index.html" }
+    },
     { "source": "/(.*)", "destination": { "service": "frontend" } }
   ]
 }
