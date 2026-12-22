@@ -5,7 +5,7 @@ import LocationDossier from '../components/explore/LocationDossier';
 import { facetOptions, FACET_LABELS, type FacetId } from '../explore/searchIndex';
 import { hydrateFromParams, selectPlace, selectStory, useAtlasState } from '../explore/store';
 import { isPlaceSelected, storiesIn } from '../explore/drill';
-import { stories, type StoryRecord } from '../services/folkloreService';
+import { stories, useFolkloreVersion, type StoryRecord } from '../services/folkloreService';
 import { categoryById } from '../map/categories';
 import { markerSvg } from '../map/markerSvg';
 import './Search.css';
@@ -22,6 +22,7 @@ const BROWSE_FACETS: FacetId[] = [
 ];
 
 export default function Search() {
+  const catalogueVersion = useFolkloreVersion();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { path } = useAtlasState();
@@ -34,8 +35,8 @@ export default function Search() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const options = useMemo(() => facetOptions(browseFacet), [browseFacet]);
-  const selectedRecords = useMemo(() => storiesIn(path, stories), [path]);
+  const options = useMemo(() => facetOptions(browseFacet), [browseFacet, catalogueVersion]);
+  const selectedRecords = useMemo(() => storiesIn(path, stories), [path, catalogueVersion]);
   // An empty path is the world view, not a selection — so the prompt state shows.
   const hasSelection = isPlaceSelected(path) && selectedRecords.length > 0;
 

@@ -27,7 +27,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { getStory, storyCountries, type StoryRecord } from '../services/folkloreService';
+import { getStory, storyCountries, useFolkloreVersion, type StoryRecord } from '../services/folkloreService';
 import { categoryById } from '../map/categories';
 import {
   collectionCountryCount,
@@ -68,6 +68,7 @@ function reducedMotion(): boolean {
 }
 
 export default function Libraries() {
+  const catalogueVersion = useFolkloreVersion();
   const [mode, setMode] = useState<'gallery' | 'detail'>('gallery');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -93,10 +94,10 @@ export default function Libraries() {
   const selected: LibraryCollection | undefined = collections.find((c) => c.id === selectedId);
   const selectedStories = useMemo(
     () => (selected ? collectionStories(selected) : []),
-    [selected],
+    [selected, catalogueVersion],
   );
   const featured: StoryRecord | undefined = selected
-    ? getStory(selected.featuredId)
+    ? getStory(selected.featuredId) ?? selectedStories[0]
     : undefined;
   const readerStory = readerId ? getStory(readerId) : undefined;
 

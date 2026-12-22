@@ -13,7 +13,8 @@
  * about a record changes by being shelved here.
  */
 
-import { stories, type StoryRecord } from '../services/folkloreService';
+import { getStory, isUsingMockData, stories, type StoryRecord } from '../services/folkloreService';
+import type { CategoryId } from '../map/categories';
 
 export interface LibraryCollection {
   id: string;
@@ -204,18 +205,29 @@ export const collections: LibraryCollection[] = [
   },
 ];
 
-const storyById = new Map(stories.map((s) => [s.id, s]));
+const collectionCategories: Record<string, CategoryId> = {
+  'folklore-archives': 'folklore',
+  'traditional-stories': 'traditions',
+  'historical-accounts': 'folklore',
+  'regional-festivals': 'festivals',
+  'oral-histories': 'oral',
+  'traditional-arts-and-crafts': 'arts',
+  'indigenous-knowledge': 'cuisine',
+};
 
 /** Records shelved in a collection, resolved in shelf order. */
 export function collectionStories(collection: LibraryCollection): StoryRecord[] {
+  if (!isUsingMockData()) {
+    return stories.filter((story) => story.category === collectionCategories[collection.id]);
+  }
   return collection.storyIds
-    .map((id) => storyById.get(id))
+    .map(getStory)
     .filter((s): s is StoryRecord => Boolean(s));
 }
 
 /** The collection a record is shelved in, if it is shelved at all. */
 export function collectionOfStory(storyId: string): LibraryCollection | undefined {
-  return collections.find((c) => c.storyIds.includes(storyId));
+  return collections.find((collection) => collectionStories(collection).some((story) => story.id === storyId));
 }
 
 /** Distinct countries represented in a collection. */

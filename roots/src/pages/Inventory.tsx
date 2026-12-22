@@ -20,6 +20,7 @@ import {
   type InventoryLocationFilter,
 } from '../inventory/inventory';
 import { categories, type CategoryId } from '../map/categories';
+import { useFolkloreVersion } from '../services/folkloreService';
 import './Inventory.css';
 
 /**
@@ -32,6 +33,9 @@ import './Inventory.css';
  * refreshed. Every card on the shelf opens its contribution.
  */
 export default function Inventory() {
+  const catalogueVersion = useFolkloreVersion();
+  const totals = useMemo(inventoryTotals, [catalogueVersion]);
+  const summaries = useMemo(categorySummaries, [catalogueVersion]);
   const { categoryId } = useParams<{ categoryId?: string }>();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -67,19 +71,19 @@ export default function Inventory() {
 
   const shelf = useMemo(
     () => inventoryStories(selection),
-    [selection],
+    [selection, catalogueVersion],
   );
   const results = useMemo(() => filterByLocation(shelf, filter), [shelf, filter]);
 
   /* Each level offers only what exists under the levels above it. */
-  const countries = useMemo(() => countryOptions(selection), [selection]);
+  const countries = useMemo(() => countryOptions(selection), [selection, catalogueVersion]);
   const states = useMemo(
     () => stateOptions(selection, { country: filter.country }),
-    [selection, filter.country],
+    [selection, filter.country, catalogueVersion],
   );
   const districts = useMemo(
     () => districtOptions(selection, { country: filter.country, state: filter.state }),
-    [selection, filter.country, filter.state],
+    [selection, filter.country, filter.state, catalogueVersion],
   );
   const villages = useMemo(
     () =>
@@ -88,7 +92,7 @@ export default function Inventory() {
         state: filter.state,
         district: filter.district,
       }),
-    [selection, filter.country, filter.state, filter.district],
+    [selection, filter.country, filter.state, filter.district, catalogueVersion],
   );
 
   const updateFilter = (next: InventoryLocationFilter) => {
@@ -123,19 +127,19 @@ export default function Inventory() {
           <dl className="inventory__stats" aria-label="Archive totals">
             <div>
               <dt>Contributions</dt>
-              <dd>{inventoryTotals.contributions}</dd>
+              <dd>{totals.contributions}</dd>
             </div>
             <div>
               <dt>Countries</dt>
-              <dd>{inventoryTotals.countries}</dd>
+              <dd>{totals.countries}</dd>
             </div>
             <div>
               <dt>Places</dt>
-              <dd>{inventoryTotals.places}</dd>
+              <dd>{totals.places}</dd>
             </div>
             <div>
               <dt>Tellings held</dt>
-              <dd>{inventoryTotals.versions}</dd>
+              <dd>{totals.versions}</dd>
             </div>
           </dl>
         </header>
@@ -164,7 +168,7 @@ export default function Inventory() {
                 The six categories
               </h2>
               <ul className="inventory__shelves">
-                {categorySummaries.map((summary) => (
+                {summaries.map((summary) => (
                   <li key={summary.category.id}>
                     <CategoryCard summary={summary} />
                   </li>

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { stories, type StoryRecord } from '../../services/folkloreService';
+import { stories, useFolkloreVersion, type StoryRecord } from '../../services/folkloreService';
 import { pathLabel, pathLevel, storiesIn } from '../../explore/drill';
 import type { DrillPath } from '../../explore/drill';
 import {
@@ -50,8 +50,9 @@ export default function LocationDossier({
   compact = false,
   showAtlasLink = false,
 }: LocationDossierProps) {
+  const catalogueVersion = useFolkloreVersion();
   const level = pathLevel(path);
-  const records = useMemo(() => storiesIn(path, stories), [path]);
+  const records = useMemo(() => storiesIn(path, stories), [path, catalogueVersion]);
   const related = useMemo(() => relatedTraditions(records), [records]);
 
   const contributorsShown = useMemo(

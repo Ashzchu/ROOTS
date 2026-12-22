@@ -5,7 +5,7 @@ import AtlasFilters from '../components/map/AtlasFilters';
 import StoryPanel from '../components/map/StoryPanel';
 import UnifiedSearch from '../components/explore/UnifiedSearch';
 import LocationDossier from '../components/explore/LocationDossier';
-import { stories, getStory, type StoryRecord } from '../services/folkloreService';
+import { stories, getStory, useFolkloreVersion, type StoryRecord } from '../services/folkloreService';
 import { categoryIds, type CategoryId } from '../map/categories';
 import {
   clearStory,
@@ -28,6 +28,7 @@ import './Explore.css';
  * driven by that same path.
  */
 export default function Explore() {
+  const catalogueVersion = useFolkloreVersion();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const state = useAtlasState();
@@ -46,7 +47,7 @@ export default function Explore() {
     for (const id of categoryIds) c[id] = 0;
     for (const s of stories) c[s.category] += 1;
     return c;
-  }, []);
+  }, [catalogueVersion]);
 
   const onToggleCategory = useCallback((id: CategoryId) => {
     toggleCategory(id);

@@ -180,14 +180,16 @@ export function summariseCategory(id: CategoryId): CategorySummary {
   };
 }
 
-export const categorySummaries: CategorySummary[] = categories.map((c) =>
-  summariseCategory(c.id),
-);
+export function categorySummaries(): CategorySummary[] {
+  return categories.map((category) => summariseCategory(category.id));
+}
 
 /** Totals for the inventory header — computed, never hard-coded. */
-export const inventoryTotals = {
-  contributions: stories.length,
-  countries: new Set(stories.map((s) => s.country)).size,
-  places: new Set(stories.map((s) => `${s.village}|${s.district}`)).size,
-  versions: stories.reduce((n, r) => n + versionCount(r), 0),
-};
+export function inventoryTotals() {
+  return {
+    contributions: stories.length,
+    countries: new Set(stories.map((story) => story.country)).size,
+    places: new Set(stories.map((story) => `${story.village}|${story.district}`)).size,
+    versions: stories.reduce((total, story) => total + versionCount(story), 0),
+  };
+}

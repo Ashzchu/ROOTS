@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Link } from 'react-router-dom';
-import { stories } from '../../services/folkloreService';
+import { stories, useFolkloreVersion } from '../../services/folkloreService';
 import { categories } from '../../map/categories';
 import {
   ACCOUNT_BASES,
@@ -33,8 +33,6 @@ import FileField from './FileField';
 import SubmissionPreview from './SubmissionPreview';
 import './ContributionForm.css';
 
-const COUNTRY_SUGGESTIONS = [...new Set(stories.map((s) => s.country))].sort();
-const LANGUAGE_SUGGESTIONS = [...new Set(stories.map((s) => s.language))].sort();
 
 type FileMeta = { field: string; name: string; size: number; type: string };
 
@@ -97,6 +95,15 @@ function Field({ id, label, optional, hint, error, children, className = '' }: F
 /* ------------------------------------------------------------------ */
 
 export default function ContributionForm() {
+  const catalogueVersion = useFolkloreVersion();
+  const countrySuggestions = useMemo(
+    () => [...new Set(stories.map((story) => story.country))].sort(),
+    [catalogueVersion],
+  );
+  const languageSuggestions = useMemo(
+    () => [...new Set(stories.map((story) => story.language))].sort(),
+    [catalogueVersion],
+  );
   const [values, setValues] = useState<ContributionValues>(() => loadDraft()?.values ?? EMPTY_VALUES);
   const [files, setFiles] = useState<FilesByField>(EMPTY_FILES);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
@@ -434,7 +441,7 @@ export default function ContributionForm() {
                     onChange={(e) => update('country', e.target.value)}
                   />
                   <datalist id="contribution-countries">
-                    {COUNTRY_SUGGESTIONS.map((c) => (
+                    {countrySuggestions.map((c) => (
                       <option key={c} value={c} />
                     ))}
                   </datalist>
@@ -545,7 +552,7 @@ export default function ContributionForm() {
                     onChange={(e) => update('originalLanguage', e.target.value)}
                   />
                   <datalist id="contribution-languages">
-                    {LANGUAGE_SUGGESTIONS.map((l) => (
+                    {languageSuggestions.map((l) => (
                       <option key={l} value={l} />
                     ))}
                   </datalist>

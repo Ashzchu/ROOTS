@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { categorySummaries, inventoryTotals } from '../../inventory/inventory';
+import { useFolkloreVersion } from '../../services/folkloreService';
 import CategoryCard from '../inventory/CategoryCard';
 import './CulturalInventorySection.css';
 
@@ -12,6 +13,8 @@ import './CulturalInventorySection.css';
  * database does not hold.
  */
 export default function CulturalInventorySection() {
+  useFolkloreVersion();
+  const totals = inventoryTotals();
   return (
     <section className="page inventory-section" aria-labelledby="inventory-section-title">
       <header className="inventory-section__head">
@@ -21,14 +24,14 @@ export default function CulturalInventorySection() {
         </h2>
         <p className="inventory-section__lede">
           Folklore, festivals, traditions, arts and crafts, cuisine and oral histories —
-          {inventoryTotals.contributions} contributions from {inventoryTotals.countries}{' '}
+          {totals.contributions} contributions from {totals.countries}{' '}
           countries, shelved by the people who carry them. Choose a shelf to read what it
           holds, or browse the whole inventory by country and place.
         </p>
       </header>
 
       <ul className="inventory-section__shelves">
-        {categorySummaries.map((summary) => (
+        {categorySummaries().map((summary) => (
           <li key={summary.category.id}>
             <CategoryCard summary={summary} variant="compact" />
           </li>

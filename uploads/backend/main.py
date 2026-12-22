@@ -161,8 +161,10 @@ def item_card(item: db.Item, place: db.Place | None, accounts: list[db.Account])
 
 
 def item_detail(session: Session, item: db.Item) -> dict:
-    place = session.get(db.Place, item.place_id)
-    accounts = published_accounts(session, item.id)
+    return item_detail_out(item, session.get(db.Place, item.place_id), published_accounts(session, item.id))
+
+
+def item_detail_out(item: db.Item, place: db.Place | None, accounts: list[db.Account]) -> dict:
     contributors = []
     if item.contributors_json:
         try:
@@ -384,7 +386,7 @@ def map_geojson(session: Session = Depends(get_session)):
 @app.get("/api/items")
 def items(q: str = "", category: str = "", language: str = "", country: str = "",
           state: str = "", district: str = "", placeId: str = "",
-          trending: bool = False, checkout: bool = False,
+          trending: bool = False, checkout: bool = False, detail: bool = False,
           limit: int = Query(24, ge=1, le=100), offset: int = Query(0, ge=0),
           session: Session = Depends(get_session)):
     query = session.query(db.Item)
@@ -429,8 +431,19 @@ def items(q: str = "", category: str = "", language: str = "", country: str = ""
     accounts_by_item = defaultdict(list)
     for account in session.query(db.Account).filter(
         db.Account.item_id.in_([item.id for item in rows]), db.Account.published.is_(True)
-    ):
+    ).order_by(db.Account.created_at, db.Account.id):
         accounts_by_item[account.item_id].append(account)
+    if detail:
+        related = defaultdict(list)
+        for link in session.query(db.StoryLink).filter(
+            db.StoryLink.a_id.in_([item.id for item in rows]), db.StoryLink.type == "related"
+        ):
+            related[link.a_id].append(link.b_id)
+        return paged([
+            dict(item_detail_out(item, places_by_id.get(item.place_id), accounts_by_item[item.id]),
+                 relatedIds=related[item.id])
+            for item in rows
+        ], total, limit, offset)
     return paged([
         item_card(item, places_by_id.get(item.place_id), accounts_by_item[item.id])
         for item in rows

@@ -1,5 +1,5 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { getStory, stories } from '../services/folkloreService';
+import { getStory, stories, useFolkloreVersion } from '../services/folkloreService';
 import {
   namedContributors,
   relatedStories,
@@ -17,6 +17,7 @@ import './StoryEntry.css';
  * the entry can never disagree about a story.
  */
 export default function StoryEntry() {
+  useFolkloreVersion();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const story = id ? getStory(id) : undefined;

@@ -4,7 +4,7 @@ import { FACET_LABELS, groupHits, searchAll, type SearchHit } from '../../explor
 import { selectPlace, selectStory, setActiveCategories, setQuery } from '../../explore/store';
 import { categoryById } from '../../map/categories';
 import { markerSvg } from '../../map/markerSvg';
-import { getStory } from '../../services/folkloreService';
+import { getStory, useFolkloreVersion } from '../../services/folkloreService';
 import './UnifiedSearch.css';
 
 interface UnifiedSearchProps {
@@ -35,6 +35,7 @@ export default function UnifiedSearch({
   size = 'default',
   autoFocus = false,
 }: UnifiedSearchProps) {
+  const catalogueVersion = useFolkloreVersion();
   const navigate = useNavigate();
   const [query, setQueryLocal] = useState(initialQuery);
   const [open, setOpen] = useState(false);
@@ -43,7 +44,7 @@ export default function UnifiedSearch({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listId = useId();
 
-  const hits = useMemo(() => searchAll(query, 12), [query]);
+  const hits = useMemo(() => searchAll(query, 12), [query, catalogueVersion]);
   const groups = useMemo(() => groupHits(hits), [hits]);
 
   // Flatten the grouped hits so arrow keys walk one list.

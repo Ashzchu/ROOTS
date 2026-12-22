@@ -150,8 +150,7 @@ function uniqueVillages() {
   return [...map.values()];
 }
 
-/** Built once — the dataset is a module-level constant. */
-export const searchIndex: SearchEntry[] = (() => {
+function buildSearchIndex(): SearchEntry[] {
   const entries: SearchEntry[] = [];
   const add = (e: Omit<SearchEntry, 'id' | 'count' | 'haystack'>) => {
     entries.push({
@@ -263,7 +262,18 @@ export const searchIndex: SearchEntry[] = (() => {
   }
 
   return entries;
-})();
+}
+
+let indexedStories: StoryRecord[] | undefined;
+let entries: SearchEntry[] = [];
+
+function getSearchIndex(): SearchEntry[] {
+  if (indexedStories !== stories) {
+    entries = buildSearchIndex();
+    indexedStories = stories;
+  }
+  return entries;
+}
 
 export interface SearchHit extends SearchEntry {
   /** Sort quality: 0 exact, 1 prefix, 2 word prefix, 3 substring. */
@@ -285,7 +295,7 @@ export function searchAll(query: string, limit = 10): SearchHit[] {
   const words = q.split(' ');
   const hits: SearchHit[] = [];
 
-  for (const entry of searchIndex) {
+  for (const entry of getSearchIndex()) {
     if (!words.every((w) => entry.haystack.includes(w))) continue;
 
     const label = fold(entry.label);
@@ -392,7 +402,7 @@ export function facetOptions(facet: FacetId): FacetOption[] {
       .sort((a, b) => a.label.localeCompare(b.label));
   }
 
-  return searchIndex
+  return getSearchIndex()
     .filter((e) => e.facet === facet)
     .map((e) => ({
       value: e.label,

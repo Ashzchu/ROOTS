@@ -6,13 +6,10 @@
  * - **No backend configured** (`VITE_API_BASE_URL` unset): the synchronous
  *   bundled facade (`src/mock/atlas.ts`) is served, exactly as before.
  * - **Backend configured**: on first use the service loads the real
- *   catalogue from the ROOTS backend (`GET /api/items` + detail + graph)
+ *   catalogue from the ROOTS backend (`GET /api/items?detail=true`)
  *   and swaps it into the same synchronous facade the pages already
- *   import (`stories`, `getStory`, …). `App` calls
- *   `useFolkloreVersion()` once so the tree re-renders when the swap
- *   lands. Backend records are mapped onto `StoryRecord`; because the
- *   backend's demo dataset is seeded from this same bundled dataset,
- *   the rendered content is unchanged — it now comes from the database.
+ *   import (`stories`, `getStory`, …). Catalogue views subscribe through
+ *   `useFolkloreVersion()` and update when the swap lands.
  *   A failed load leaves the bundled facade in place and is logged; the
  *   async fetchers below still reject honestly for direct callers.
  *
@@ -30,7 +27,7 @@
  * - lat/lng <- place coordinates returned on the item detail.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import * as mockAtlas from '../mock/atlas';
 import type { StoryRecord } from '../mock/atlas';
 import type { CategoryId } from '../map/categories';
@@ -38,7 +35,6 @@ import { apiConfig } from '../config/apiConfig';
 import { apiGet, ApiError } from './apiClient';
 import type {
   BackendItemDetail,
-  BackendItemsPage,
   BackendStoryGraph,
   BackendStoryVersion,
 } from './backendTypes';
@@ -99,16 +95,15 @@ function notifyFolkloreChanged(): void {
  * purely data loading/state.
  */
 export function useFolkloreVersion(): number {
-  const [version, setVersion] = useState(backendVersion);
   useEffect(() => {
-    const fn = () => setVersion(backendVersion);
-    listeners.add(fn);
     void loadBackendFolklore();
-    return () => {
-      listeners.delete(fn);
-    };
   }, []);
-  return version;
+  return useSyncExternalStore(subscribeToCatalogue, () => backendVersion);
+}
+
+function subscribeToCatalogue(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
 }
 
 /** Backend category slug -> frontend CategoryId. */
@@ -146,15 +141,12 @@ function languageName(code: string | undefined): string {
 
 const KNOWN_CONTRIBUTOR_IDS = new Set(mockAtlas.contributors.map((c) => c.id));
 
-function toStoryRecord(detail: BackendItemDetail, graph: BackendStoryGraph): StoryRecord {
+function toStoryRecord(detail: BackendItemDetail & { relatedIds: string[] }): StoryRecord {
   const accounts = detail.accounts ?? [];
   const [first, ...rest] = accounts;
   const meta = detail.contributors ?? [];
   const contributorIds = meta.map((c) => c.id).filter((id) => KNOWN_CONTRIBUTOR_IDS.has(id));
   const permitted = contributorIds.length > 0 || accounts.some((a) => a.attribution);
-  const related = graph.edges
-    .filter((e) => e.source === detail.id && e.type === 'related')
-    .map((e) => e.target);
   return {
     id: detail.id,
     title: detail.title,
@@ -178,7 +170,7 @@ function toStoryRecord(detail: BackendItemDetail, graph: BackendStoryGraph): Sto
       language: languageName(a.language),
       note: a.text,
     })),
-    related,
+    related: detail.relatedIds,
   };
 }
 
@@ -192,14 +184,8 @@ export async function loadBackendFolklore(): Promise<boolean> {
   if (!loadPromise) {
     loadPromise = (async () => {
       try {
-        const list = await fetchStories();
-        const details = await Promise.all(list.map((i) => fetchStory(i.id)));
-        const present = details.filter((d): d is BackendItemDetail => Boolean(d));
-        const graphs = await Promise.all(
-          present.map((d) => fetchStoryGraph(d.id).catch(() => ({ nodes: [], edges: [] }) as BackendStoryGraph)),
-        );
-        if (!present.length) return false;
-        stories = present.map((d, i) => toStoryRecord(d, graphs[i]));
+        const details = await fetchCatalogue<BackendItemDetail & { relatedIds: string[] }>({ detail: true });
+        stories = details.map(toStoryRecord);
         storyCountries = Array.from(new Set(stories.map((s) => s.country)));
         backendLoaded = true;
         notifyFolkloreChanged();
@@ -237,7 +223,11 @@ export type {
 export async function fetchStories(
   filters: Record<string, string | number | boolean> = {},
 ): Promise<import('./backendTypes').BackendItemListItem[]> {
-  const collected: import('./backendTypes').BackendItemListItem[] = [];
+  return fetchCatalogue<import('./backendTypes').BackendItemListItem>(filters);
+}
+
+async function fetchCatalogue<T>(filters: Record<string, string | number | boolean>): Promise<T[]> {
+  const collected: T[] = [];
   for (let page = 0; page < 100; page += 1) {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(filters)) {
@@ -245,7 +235,7 @@ export async function fetchStories(
     }
     query.set('limit', '100');
     query.set('offset', String(collected.length));
-    const result = await apiGet<BackendItemsPage>(`/api/items?${query.toString()}`);
+    const result = await apiGet<{ items: T[]; total: number }>(`/api/items?${query.toString()}`);
     collected.push(...result.items);
     if (!result.items.length || collected.length >= result.total) break;
   }
