@@ -1,19 +1,17 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
-    "frontend": { "root": "roots/" },
+    "frontend": {
+      "root": "roots/",
+      "routes": [
+        { "handle": "filesystem" },
+        { "src": "/[^.]*", "dest": "/index.html" }
+      ]
+    },
     "backend": { "root": "uploads/", "entrypoint": "backend.main:app" }
   },
   "rewrites": [
     { "source": "/api/(.*)", "destination": { "service": "backend" } },
-    {
-      "source": "/:page(explore|search|inventory|corroborate|libraries|contribute|sign-in|sign-up|forgot-password|terms|privacy)",
-      "destination": { "service": "frontend", "path": "/index.html" }
-    },
-    {
-      "source": "/:page(inventory|story)/:id",
-      "destination": { "service": "frontend", "path": "/index.html" }
-    },
     { "source": "/(.*)", "destination": { "service": "frontend" } }
   ]
 }

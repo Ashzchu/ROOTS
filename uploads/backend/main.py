@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -140,23 +141,17 @@ def account_out(a: db.Account) -> dict:
     }
 
 
-def place_out(session: Session, p: db.Place) -> dict:
-    items = session.query(db.Item).filter_by(place_id=p.id).all()
-    item_ids = [i.id for i in items]
-    accounts = (session.query(db.Account).filter(db.Account.item_id.in_(item_ids), db.Account.published.is_(True)).count()
-                if item_ids else 0)
+def place_out(p: db.Place, items: int, accounts: int, categories: int) -> dict:
     return {
         "id": p.id, "name": p.name, "kind": p.kind, "fictional": bool(p.fictional),
         "district": p.district, "state": p.state, "country": p.country,
-        "summary": p.summary, "count": len(items), "accounts": accounts,
-        "categoryCount": len({i.category for i in items}), "gap": len(items) == 0,
+        "summary": p.summary, "count": items, "accounts": accounts,
+        "categoryCount": categories, "gap": items == 0,
         "latitude": p.latitude, "longitude": p.longitude,
     }
 
 
-def item_card(session: Session, item: db.Item) -> dict:
-    place = session.get(db.Place, item.place_id)
-    accounts = published_accounts(session, item.id)
+def item_card(item: db.Item, place: db.Place | None, accounts: list[db.Account]) -> dict:
     return {
         "id": item.id, "folio": item.folio, "category": item.category,
         "title": item.title, "excerpt": item.excerpt,
@@ -342,8 +337,13 @@ def health(session: Session = Depends(get_session)):
 
 @app.get("/api/places")
 def places(session: Session = Depends(get_session)):
-    rows = session.query(db.Place).order_by(db.Place.country, db.Place.state, db.Place.name).all()
-    return [place_out(session, p) for p in rows]
+    rows = session.query(
+        db.Place, func.count(db.Item.id.distinct()), func.count(db.Account.id),
+        func.count(db.Item.category.distinct()),
+    ).outerjoin(db.Item, db.Item.place_id == db.Place.id).outerjoin(
+        db.Account, (db.Account.item_id == db.Item.id) & db.Account.published.is_(True)
+    ).group_by(db.Place.id).order_by(db.Place.country, db.Place.state, db.Place.name).all()
+    return [place_out(place, items, accounts, categories) for place, items, accounts, categories in rows]
 
 
 @app.get("/api/categories")
@@ -370,14 +370,13 @@ def map_geojson(session: Session = Depends(get_session)):
     integration/world-map.mjs; the React atlas draws its own static
     boundaries and does not depend on this shape)."""
     features = []
-    for p in session.query(db.Place).all():
-        if p.latitude is None or p.longitude is None:
+    for place in places(session):
+        if place["latitude"] is None or place["longitude"] is None:
             continue
-        out = place_out(session, p)
         features.append({
             "type": "Feature",
-            "geometry": {"type": "Point", "coordinates": [p.longitude, p.latitude]},
-            "properties": out,
+            "geometry": {"type": "Point", "coordinates": [place["longitude"], place["latitude"]]},
+            "properties": place,
         })
     return {"type": "FeatureCollection", "features": features}
 
@@ -420,7 +419,22 @@ def items(q: str = "", category: str = "", language: str = "", country: str = ""
     else:
         query = query.order_by(db.Item.created_at.desc(), db.Item.id)
     rows = query.limit(limit).offset(offset).all()
-    return paged([item_card(session, i) for i in rows], total, limit, offset)
+    if not rows:
+        return paged([], total, limit, offset)
+    places_by_id = {
+        place.id: place for place in session.query(db.Place).filter(
+            db.Place.id.in_({item.place_id for item in rows})
+        )
+    }
+    accounts_by_item = defaultdict(list)
+    for account in session.query(db.Account).filter(
+        db.Account.item_id.in_([item.id for item in rows]), db.Account.published.is_(True)
+    ):
+        accounts_by_item[account.item_id].append(account)
+    return paged([
+        item_card(item, places_by_id.get(item.place_id), accounts_by_item[item.id])
+        for item in rows
+    ], total, limit, offset)
 
 
 def _get_item(session: Session, item_id: str) -> db.Item:
