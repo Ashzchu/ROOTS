@@ -149,7 +149,8 @@ class Contribution(Base):
     """A submitted account moving through review."""
     __tablename__ = "contributions"
     id = _pk()
-    author_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    # Imported archive contributions may predate contributor accounts.
+    author_id = Column(String, ForeignKey("users.id"), nullable=True, index=True)
     place_id = Column(String, ForeignKey("places.id"), nullable=False, index=True)
     story_id = Column(String, ForeignKey("items.id"), nullable=True)
     replaces_id = Column(String, nullable=True)
