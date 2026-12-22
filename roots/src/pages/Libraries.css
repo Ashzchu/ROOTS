@@ -1423,6 +1423,42 @@
   font-weight: 400;
 }
 
+.lib-shelves:has(.lib-resources) {
+  overflow-x: clip;
+}
+
+.lib-resource-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 28px;
+  color: var(--lib-pink);
+}
+
+.lib-resource-tools input,
+.lib-resource-tools select,
+.lib-resources button:not(.lib-book-card) {
+  min-width: 0;
+  max-width: 100%;
+  padding: 12px 16px;
+  border: 1px solid rgba(220, 200, 164, 0.4);
+  border-radius: 24px;
+  background: #211e18;
+  font: inherit;
+  color: var(--lib-text);
+}
+
+.lib-resource-tools input { flex: 1 1 270px; }
+.lib-resource-tools input::placeholder { color: var(--lib-muted); }
+.lib-resource-tools a { color: inherit; }
+.lib-resource-tools button:disabled { opacity: 0.5; }
+.lib-resource-result { margin-top: 20px; overflow-wrap: anywhere; }
+.lib-resources .lib-cover-copy { overflow-wrap: anywhere; }
+.lib-resources .lib-cover-title { font-size: 8.5cqw; }
+.lib-resources .lib-cover-footer,
+.lib-resources .lib-cover-kicker { font-size: 4.4cqw; }
+
 .lib-shelf {
   margin-top: clamp(56px, 8svh, 92px);
   scroll-margin-top: calc(var(--nav-height) + 24px);

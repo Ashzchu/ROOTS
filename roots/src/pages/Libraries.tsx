@@ -40,6 +40,7 @@ import {
 } from '../library/collections';
 import { BookCard, CoverPlate } from '../components/library/BookVisual';
 import Reader from '../components/library/Reader';
+import ResourceShelves from '../components/library/ResourceShelves';
 import './Libraries.css';
 
 const BACK_ROW = new Set(['traditional-stories', 'folklore-archives', 'regional-festivals']);
@@ -549,6 +550,8 @@ export default function Libraries() {
               </span>
             </p>
           </header>
+
+          <ResourceShelves tilt={shelfTilt} />
 
           {collections.map((collection) => {
             const storiesIn = collectionStories(collection);

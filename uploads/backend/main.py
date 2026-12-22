@@ -42,7 +42,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from . import categorise, db
+from . import categorise, db, library
 from .categorise import UNCATEGORISED
 from .security import hash_password, hash_token, new_session_token, verify_password
 
@@ -56,6 +56,7 @@ LANGUAGE_RE = re.compile(r"^[a-z]{2,3}(-[a-zA-Z0-9]{2,8}){0,3}$")
 SOURCE_TYPES = ("oral", "observation", "document", "web", "unknown")
 
 app = FastAPI(title="ROOTS API", version="1.0.0")
+app.include_router(library.router)
 
 _origins = [o.strip() for o in os.environ.get(
     "ROOTS_ORIGINS",
