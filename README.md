@@ -145,21 +145,21 @@ uses the backend's session cookie — the frontend stores no tokens or secrets.
 
 ## Deployment
 
-1. Push this repository to GitHub (see the commands in the handover notes
-   that accompanied this tree; `git status` first to confirm no `.env`,
-   database, `node_modules/` or `dist/` files are staged).
-2. **Backend:** deploy `uploads/` as the service root —
-   `uvicorn backend.main:app` (see `uploads/backend/Dockerfile`), or
-   `docker compose up` from `uploads/` for the bundled Postgres profile.
-   Set `DATABASE_URL`, `ROOTS_ORIGINS` (your frontend origin),
-   `ROOTS_SECURE_COOKIE=1` (HTTPS), and create accounts with the
-   `make-user` CLI. A `vercel.json` entrypoint (`backend.main:app`) is also
-   included for serverless-style deploys.
-3. **Frontend:** build the Vite app (`cd roots && npm run build`) and serve
-   `dist/` statically (any static host), with
-   `VITE_API_BASE_URL` set at build time to the deployed backend URL.
-4. Point the frontend origin into the backend's `ROOTS_ORIGINS`, and create
-   steward/programmer accounts on the deployed backend before use.
+Import the GitHub repository into Vercel with the repository root as
+the project root. The root `vercel.json` builds the React frontend and
+the FastAPI backend as separate services. Requests to `/api/` stay on the
+frontend origin so session cookies work without cross-origin settings.
+
+Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` as server-side environment
+variables for the production deployment. Use a separate database if
+you enable the API on preview deployments. The backend creates missing
+tables at startup and leaves existing records in place. For an empty
+database, import archive records and provision privileged accounts
+separately. Verify the deployment with `/api/health` and `/api/items?limit=3`.
+
+For separate hosts, run `uvicorn backend.main:app` from `uploads/` and
+serve the Vite build from `roots/dist/`. Set `VITE_API_BASE_URL` at build
+time and allow the frontend origin in the backend's `ROOTS_ORIGINS`.
 
 ## Scripts
 

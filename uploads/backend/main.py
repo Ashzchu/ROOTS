@@ -46,7 +46,9 @@ from .categorise import UNCATEGORISED
 from .security import hash_password, hash_token, new_session_token, verify_password
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DEMO = os.environ.get("ROOTS_DEMO", "1") not in ("0", "false", "no")
+DEMO = os.environ.get("ROOTS_DEMO", "0" if os.environ.get("VERCEL") else "1") not in (
+    "0", "false", "no"
+)
 SESSION_COOKIE = "roots_session"
 SESSION_DAYS = 30
 LANGUAGE_RE = re.compile(r"^[a-z]{2,3}(-[a-zA-Z0-9]{2,8}){0,3}$")
@@ -265,7 +267,9 @@ def start_session(session: Session, user: db.User, response) -> None:
         expires_at=(datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)).isoformat(),
     ))
     session.commit()
-    secure = os.environ.get("ROOTS_SECURE_COOKIE", "").lower() in ("1", "true", "yes")
+    secure = bool(os.environ.get("VERCEL")) or os.environ.get(
+        "ROOTS_SECURE_COOKIE", ""
+    ).lower() in ("1", "true", "yes")
     response.set_cookie(SESSION_COOKIE, token, httponly=True, samesite="lax",
                         secure=secure, path="/", max_age=SESSION_DAYS * 24 * 3600)
 
@@ -1038,6 +1042,8 @@ app.mount("/assets", StaticFiles(directory=PROJECT_ROOT / "assets", check_dir=Fa
 @app.on_event("startup")
 def _startup() -> None:
     db.init_db()
+    if os.environ.get("VERCEL") or db.provider_name() == "turso":
+        return
     session = db.session_factory()()
     try:
         from . import seed as _seed

@@ -18,21 +18,25 @@ import os
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
+from dotenv import load_dotenv
 from sqlalchemy import Boolean, Column, Float, ForeignKey, Integer, String, Text, create_engine
+from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 RUNTIME_DIR = PROJECT_ROOT / ".runtime"
 DEMO_DB_PATH = RUNTIME_DIR / "demo.sqlite3"
+load_dotenv(PROJECT_ROOT / ".env")
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _database_url() -> str:
+def _database_url() -> str | URL:
     url = os.environ.get("DATABASE_URL", "").strip()
     if url:
         if url.startswith("sqlite://") and ":memory:" not in url and url != "sqlite://":
@@ -41,6 +45,24 @@ def _database_url() -> str:
             if path and not os.path.isabs(path):
                 return f"sqlite:///{PROJECT_ROOT / path}"
         return url
+    turso_url = os.environ.get("TURSO_DATABASE_URL", "").strip()
+    if turso_url:
+        endpoint = urlsplit(turso_url)
+        if (
+            endpoint.scheme not in {"libsql", "https"}
+            or not endpoint.hostname
+            or endpoint.username
+            or endpoint.password
+            or endpoint.query
+            or endpoint.fragment
+            or endpoint.path not in {"", "/"}
+        ):
+            raise RuntimeError("TURSO_DATABASE_URL must be a bare libsql:// or https:// endpoint.")
+        return URL.create(
+            "sqlite+libsql", host=endpoint.hostname, port=endpoint.port, query={"secure": "true"}
+        )
+    if os.environ.get("VERCEL"):
+        raise RuntimeError("Configure TURSO_DATABASE_URL and TURSO_AUTH_TOKEN on Vercel.")
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
     return f"sqlite:///{DEMO_DB_PATH}"
 
@@ -202,11 +224,18 @@ _Session = None
 def engine():
     global _engine, _Session
     if _engine is None:
-        url = _database_url()
-        if url.startswith("sqlite"):
+        url = make_url(_database_url())
+        if url.drivername == "sqlite+libsql" and url.host:
+            token = os.environ.get("TURSO_AUTH_TOKEN", "").strip()
+            if not token:
+                raise RuntimeError("TURSO_AUTH_TOKEN is required for a remote Turso database.")
+            _engine = create_engine(url, connect_args={"auth_token": token}, pool_pre_ping=True)
+        elif url.get_backend_name() == "sqlite":
             _engine = create_engine(url, connect_args={"check_same_thread": False})
         else:
-            _engine = create_engine(url, poolclass=StaticPool if ":memory:" in url else None)
+            _engine = create_engine(
+                url, poolclass=StaticPool if url.database == ":memory:" else None
+            )
         _Session = sessionmaker(bind=_engine, expire_on_commit=False)
     return _engine
 
@@ -221,9 +250,9 @@ def init_db() -> None:
 
 
 def provider_name() -> str:
-    url = _database_url()
-    if "postgres" in url:
+    url = make_url(_database_url())
+    if url.get_backend_name() == "postgresql":
         return "postgres"
-    if "turso" in url or "libsql" in url:
+    if url.drivername == "sqlite+libsql":
         return "turso"
     return "sqlite"

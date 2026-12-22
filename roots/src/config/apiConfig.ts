@@ -13,14 +13,15 @@
  */
 
 const rawBaseUrl = import.meta.env.VITE_API_BASE_URL;
+const configuredBaseUrl = typeof rawBaseUrl === 'string' ? rawBaseUrl.trim() : '';
 
 export const apiConfig = {
-  /** Backend base URL, without a trailing slash. Empty when unconfigured. */
-  baseUrl: typeof rawBaseUrl === 'string' ? rawBaseUrl.trim().replace(/\/+$/, '') : '',
+  /** Backend base URL without a trailing slash. Use "/" for the current origin. */
+  baseUrl: configuredBaseUrl.replace(/\/+$/, ''),
 
-  /** True when an external backend has been configured via the environment. */
+  /** True when a backend has been configured via the environment. */
   get isConfigured(): boolean {
-    return this.baseUrl.length > 0;
+    return configuredBaseUrl === '/' || this.baseUrl.length > 0;
   },
 
   /** Default per-request timeout. Individual services may override or omit. */

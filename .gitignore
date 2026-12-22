@@ -5,6 +5,7 @@
 .cache/
 .npm/
 .ref/
+.vercel/
 
 # --- Secrets & environment (never commit real values) ---
 .env
