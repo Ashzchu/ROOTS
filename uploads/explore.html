@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Explore · ROOTS</title>
+  <link rel="icon" href="/assets/mark.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/assets/maplibre-gl.css">
+  <link rel="stylesheet" href="/site.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body data-page="explore">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header"></header>
+  <div id="connection" role="status" hidden></div>
+  <main id="main-content" class="container ">
+    <div class="heading"><div><div class="eyebrow">Explore</div><h1>World map</h1></div><button id="fit-world" class="btn">World view</button></div>
+    <section class="explore-workspace">
+      <aside class="explore-sidebar">
+        <label for="place-search" class="sidebar-heading">Find a place</label>
+        <input type="search" class="place-search" id="place-search" placeholder="City, village or country">
+        <ul class="place-list" id="place-list"><li>Loading places…</li></ul>
+        <div class="selected-place-box" id="selection" aria-live="polite"></div>
+      </aside>
+      <div class="explore-map-panel">
+        <div class="map-toolbar"><span class="map-title" id="place-stats"></span><div class="legend"><i></i> Archived <i class="gap"></i> No records</div></div>
+        <div class="map-stage" id="map"><div id="flat-map"></div><div id="live-map"></div></div>
+        <div class="section-sub" id="map-status">Select a pin or choose a place from the directory.</div>
+      </div>
+    </section>
+    <section class="explore-section"><div class="section-head"><h2>Trending</h2><span class="section-sub">Most opened stories</span></div><div id="trending" class="card-grid"></div></section>
+    <section class="explore-section"><div class="section-head"><h2>Curator’s picks</h2><a href="/archive">All stories →</a></div><div id="picks" class="card-grid"></div></section>
+  </main>
+  <footer class="site-footer"><a href="/">ROOTS</a><span id="dataset"></span><a href="/docs">API docs ↗</a></footer>
+  <div id="notice" role="status" hidden></div>
+</body>
+</html>

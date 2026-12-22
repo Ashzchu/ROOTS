@@ -1,0 +1,306 @@
+/* /search — find a place, a story, or a person. */
+
+.search-page {
+  padding-block: clamp(104px, 13svh, 148px) clamp(56px, 9svh, 104px);
+}
+
+.search-page__head {
+  max-width: 62ch;
+  margin-bottom: clamp(26px, 4vh, 40px);
+}
+
+.search-page__title {
+  margin-top: 10px;
+  font-family: var(--display);
+  font-size: clamp(2rem, 3.8vw, 2.9rem);
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.search-page__title em {
+  font-style: italic;
+  color: var(--earth-deep);
+}
+
+.search-page__lede {
+  margin-top: 14px;
+  font-size: var(--text-md);
+  font-weight: 300;
+  line-height: 1.7;
+  color: var(--ink-soft);
+}
+
+.search-page__bar {
+  margin-top: clamp(18px, 2.6vh, 26px);
+}
+
+/* ---- layout ---- */
+
+.search-page__layout {
+  display: grid;
+  grid-template-columns: 19rem minmax(0, 1fr);
+  gap: clamp(24px, 3.4vw, 48px);
+  align-items: start;
+  padding-top: clamp(22px, 3vh, 32px);
+  border-top: 1px solid var(--hairline);
+}
+
+/* ---- browse ---- */
+
+.search-page__browse {
+  display: grid;
+  gap: 14px;
+  position: sticky;
+  top: 6.4rem;
+}
+
+.search-page__facets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.search-facet {
+  padding: 5px 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-pill);
+  background: rgba(251, 247, 238, 0.6);
+  color: var(--ink-soft);
+  font-family: var(--font);
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out),
+    color var(--duration-base) var(--ease-out);
+}
+
+.search-facet:hover {
+  border-color: var(--earth);
+  color: var(--ink);
+}
+
+.search-facet[data-active='true'] {
+  background: #fffdf7;
+  border-color: var(--earth);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.search-page__options-label {
+  margin: 0 0 8px;
+  font-size: 10px;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.search-options {
+  display: grid;
+  max-height: 26rem;
+  overflow-y: auto;
+  border-top: 1px solid var(--hairline);
+}
+
+.search-option {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 9px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-base) var(--ease-out);
+}
+
+.search-option:hover {
+  background: rgba(255, 252, 244, 0.7);
+}
+
+.search-option__label {
+  font-family: var(--display);
+  font-size: 16px;
+  line-height: 1.2;
+  color: var(--ink);
+  transition: color var(--duration-base) var(--ease-out);
+}
+
+.search-option:hover .search-option__label {
+  color: var(--earth-deep);
+}
+
+.search-option__meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 10.5px;
+  letter-spacing: var(--track-nav);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.search-option__count {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- result pane ---- */
+
+.search-page__result {
+  min-width: 0;
+}
+
+.search-page__empty {
+  display: grid;
+  gap: 12px;
+  max-width: 56ch;
+}
+
+.search-page__empty-title {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(1.4rem, 2.4vw, 1.9rem);
+  font-weight: 400;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.search-page__empty-lede {
+  font-size: var(--text-base);
+  font-weight: 300;
+  line-height: 1.72;
+  color: var(--ink-soft);
+}
+
+.search-page__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  margin: 6px 0 0;
+  border-top: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.search-page__stats > div {
+  padding: 12px 10px 12px 0;
+}
+
+.search-page__stats > div + div {
+  padding-left: 14px;
+  border-left: 1px solid var(--hairline);
+}
+
+.search-page__stats dt {
+  font-size: 10px;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.search-page__stats dd {
+  margin: 4px 0 0;
+  font-family: var(--display);
+  font-size: clamp(1.35rem, 2.2vw, 1.7rem);
+  line-height: 1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.search-page__categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.search-page__cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+.search-page__cat-glyph {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+}
+
+/* ---- how search works ---- */
+
+.search-page__hint {
+  margin-top: clamp(36px, 6vh, 64px);
+  padding-top: clamp(20px, 3vh, 30px);
+  border-top: 1px solid var(--hairline);
+}
+
+.search-page__hint-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0 32px;
+  margin-top: 12px;
+}
+
+.search-page__hint-list li {
+  display: grid;
+  gap: 2px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.search-page__hint-label {
+  font-size: 10.5px;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--earth-deep);
+}
+
+.search-page__hint-example {
+  font-size: var(--text-sm);
+  font-weight: 300;
+  color: var(--ink-soft);
+}
+
+/* ---- responsive ---- */
+
+@media (max-width: 900px) {
+  .search-page__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .search-page__browse {
+    position: static;
+  }
+
+  .search-options {
+    max-height: 16rem;
+  }
+
+  /* The result pane comes first so a selection is visible without scrolling. */
+  .search-page__result {
+    order: -1;
+  }
+}
+
+@media (max-width: 600px) {
+  .search-page {
+    padding-block: clamp(92px, 12svh, 120px) clamp(40px, 6vh, 72px);
+  }
+
+  .search-page__stats > div {
+    padding: 10px 8px 10px 0;
+  }
+
+  .search-page__stats > div + div {
+    padding-left: 10px;
+  }
+}

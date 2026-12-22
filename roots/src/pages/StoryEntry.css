@@ -1,0 +1,314 @@
+/* Folklore entry page — a single plate of editorial type on parchment. */
+
+.entry {
+  max-width: 68ch;
+  padding-block: clamp(104px, 13svh, 148px) clamp(48px, 8svh, 92px);
+}
+
+.entry__label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 16px;
+}
+
+.entry__glyph {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+}
+
+.entry__title {
+  font-family: var(--display);
+  font-size: clamp(2rem, 4vw, 3rem);
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.entry__place {
+  margin-top: 14px;
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.entry__summary {
+  margin-top: clamp(18px, 2.6vh, 26px);
+  font-size: var(--text-lg);
+  font-weight: 300;
+  line-height: 1.68;
+  color: var(--ink);
+  text-wrap: pretty;
+  padding-bottom: clamp(18px, 2.6vh, 24px);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.entry__body {
+  display: grid;
+  gap: 1.15rem;
+  margin-top: clamp(18px, 2.6vh, 26px);
+}
+
+.entry__para {
+  font-size: var(--text-md);
+  font-weight: 300;
+  line-height: 1.76;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+.entry__meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  margin: clamp(22px, 3.4vh, 34px) 0 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.entry__meta > div {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.entry__meta dt {
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.entry__meta dd {
+  margin: 4px 0 0;
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+
+.entry__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-5);
+  margin-top: clamp(22px, 3.4vh, 34px);
+}
+
+.entry__link {
+  font-size: var(--text-sm);
+  letter-spacing: var(--track-nav);
+  color: var(--earth-deep);
+  border-bottom: 1px solid var(--hairline-strong);
+  padding-bottom: 2px;
+  transition:
+    color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out);
+}
+
+.entry__link:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+/* ---- Related ---- */
+
+.entry__related {
+  margin-top: clamp(36px, 6vh, 64px);
+  padding-top: clamp(20px, 3vh, 30px);
+  border-top: 1px solid var(--hairline);
+}
+
+.entry__related-list {
+  display: grid;
+  gap: 0;
+  margin-top: 8px;
+}
+
+.entry__related-link {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: 13px 4px;
+  border-bottom: 1px solid var(--hairline);
+  transition: background-color var(--duration-base) var(--ease-out);
+}
+
+.entry__related-link:hover {
+  background: rgba(255, 252, 244, 0.6);
+}
+
+.entry__related-title {
+  font-family: var(--display);
+  font-size: var(--text-xl);
+  color: var(--ink);
+}
+
+.entry__related-place {
+  flex: 0 0 auto;
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  text-align: right;
+}
+
+/* ---- Missing ---- */
+
+.entry--missing {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+}
+
+.entry--missing .entry__lede {
+  font-size: var(--text-lg);
+  font-weight: 300;
+  line-height: 1.7;
+  color: var(--ink-soft);
+}
+
+@media (max-width: 560px) {
+  .entry__meta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .entry__related-link {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .entry__related-place {
+    text-align: left;
+  }
+}
+
+/* ---- versions, contributors: the new entry sections ---- */
+
+.entry__section {
+  margin-top: clamp(28px, 4.6vh, 46px);
+  padding-top: clamp(18px, 2.6vh, 26px);
+  border-top: 1px solid var(--hairline);
+}
+
+.entry__versions {
+  display: grid;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.entry__version {
+  display: grid;
+  gap: 2px;
+  padding-left: 14px;
+  border-left: 2px solid var(--hairline);
+}
+
+.entry__version--primary {
+  border-left-color: var(--earth);
+}
+
+.entry__version-label {
+  font-family: var(--display);
+  font-size: var(--text-xl);
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.entry__version-meta {
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.entry__version-note {
+  margin-top: 4px;
+  font-size: var(--text-sm);
+  font-weight: 300;
+  line-height: 1.65;
+  color: var(--ink-soft);
+}
+
+.entry__contributors {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.entry__contributor {
+  display: grid;
+  gap: 2px;
+  padding-left: 14px;
+  border-left: 2px solid var(--botanical);
+}
+
+.entry__contributor-name {
+  font-size: var(--text-base);
+  color: var(--ink);
+}
+
+.entry__contributor-credit {
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-nav);
+  color: var(--ink-faint);
+}
+
+.entry__withheld {
+  margin-top: 10px;
+  padding-left: 14px;
+  border-left: 2px solid var(--hairline-strong);
+  font-size: var(--text-base);
+  font-weight: 300;
+  line-height: 1.7;
+  font-style: italic;
+  color: var(--ink-soft);
+}
+
+/* ---- links back to the inventory shelf ---- */
+
+.entry__category-link {
+  color: var(--earth-deep);
+  border-bottom: 1px solid var(--hairline-strong);
+  padding-bottom: 1px;
+}
+
+.entry__category-link:hover {
+  color: var(--ink);
+  border-color: var(--earth-deep);
+}
+
+.entry__shelf-link-wrap {
+  margin-top: 2px;
+}
+
+.entry__shelf-link {
+  font-size: var(--text-sm);
+  letter-spacing: var(--track-nav);
+  color: var(--earth-deep);
+  border-bottom: 1px solid var(--hairline-strong);
+  padding-bottom: 3px;
+  transition:
+    color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out);
+}
+
+.entry__shelf-link:hover {
+  color: var(--ink);
+  border-color: var(--earth-deep);
+}
+
+/* ---- corroboration panel ---- */
+
+.entry__corroborate-lede {
+  max-width: 62ch;
+  margin-top: 4px;
+  font-weight: 300;
+  line-height: 1.7;
+  color: var(--ink-soft);
+}
+
+.entry__corroborate-actions {
+  margin-top: 16px;
+}

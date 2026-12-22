@@ -1,0 +1,12 @@
+/*
+ * Compatibility stub (reconstructed).
+ *
+ * explore.html links /assets/maplibre-gl.css from the original MapLibre
+ * based world map. The MapLibre library and integration/world-map.mjs were
+ * missing from the upload; world-map.mjs has been rebuilt as a
+ * dependency-free canvas renderer (see that file), so this stylesheet only
+ * needs to exist for the <link> to resolve. No MapLibre classes are used.
+ */
+.maplibregl-map {
+  font-family: inherit;
+}

@@ -1,0 +1,192 @@
+/* One inventory shelf: a botanical plate above editorial copy.
+   The category's pigment arrives as --cat / --cat-ink from the component,
+   so six cards stay visually distinct without six stylesheets. */
+
+.category-card {
+  --cat: var(--botanical);
+  --cat-ink: var(--botanical-deep);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background:
+    linear-gradient(180deg, rgba(255, 253, 247, 0.78), rgba(246, 242, 232, 0.55)),
+    var(--paper-lift);
+  box-shadow: var(--shadow-md);
+  color: var(--ink);
+  overflow: hidden;
+  transition:
+    transform var(--duration-base) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out);
+}
+
+/* Aged plate frame inside the border, as on the homepage plates. */
+.category-card::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 1px solid var(--hairline);
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* A wash of the category pigment along the top edge. */
+.category-card::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 4px;
+  background: var(--cat);
+  opacity: 0.85;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.category-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lg);
+  border-color: var(--cat-ink);
+}
+
+.category-card:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* ---- The plate ---- */
+
+.category-card__art {
+  position: relative;
+  display: block;
+  aspect-ratio: 17 / 10;
+  overflow: hidden;
+  margin: 14px 14px 0;
+  border: 1px solid rgba(43, 39, 33, 0.1);
+  border-radius: 2px;
+  background:
+    radial-gradient(130% 100% at 50% 0%, rgba(255, 250, 238, 0.6), transparent 72%),
+    #ebd8b6;
+  box-shadow: inset 0 0 36px rgba(122, 82, 48, 0.18);
+  color: var(--cat-ink);
+}
+
+.category-card--compact .category-card__art {
+  aspect-ratio: 17 / 9;
+}
+
+/* ---- Copy ---- */
+
+.category-card__body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding: 18px 22px 20px;
+  text-align: left;
+}
+
+.category-card__head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+}
+
+.category-card__index {
+  font-family: var(--display);
+  font-size: var(--text-xl);
+  line-height: 1;
+  color: var(--cat-ink);
+}
+
+.category-card__shelf {
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.category-card__title {
+  margin-top: 8px;
+  font-family: var(--display);
+  font-size: clamp(1.45rem, 2vw, 1.8rem);
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.category-card__blurb {
+  margin-top: 10px;
+  font-size: var(--text-base);
+  font-weight: 300;
+  line-height: 1.65;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+.category-card--compact .category-card__blurb {
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.category-card__counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+.category-card__counts strong {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: var(--text-md);
+  color: var(--ink);
+}
+
+.category-card__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 12px;
+  font-size: var(--text-sm);
+  letter-spacing: var(--track-nav);
+  color: var(--cat-ink);
+  border-bottom: 1px solid var(--hairline-strong);
+  padding-bottom: 3px;
+  align-self: flex-start;
+  transition:
+    color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out);
+}
+
+.category-card:hover .category-card__cta {
+  color: var(--ink);
+  border-color: var(--cat-ink);
+}
+
+.category-card__cta svg {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--duration-base) var(--ease-out);
+}
+
+.category-card:hover .category-card__cta svg {
+  transform: translateX(3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .category-card,
+  .category-card__cta,
+  .category-card__cta svg {
+    transition: none;
+  }
+}

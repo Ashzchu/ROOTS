@@ -1,0 +1,111 @@
+/* Category filters — an index of the atlas legend. */
+
+.filters {
+  display: grid;
+  gap: 10px;
+}
+
+.filters__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.filters__label {
+  margin: 0;
+}
+
+.filters__all {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font);
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-nav);
+  color: var(--earth-deep);
+  cursor: pointer;
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--duration-base) var(--ease-out);
+}
+
+.filters__all:hover:not(:disabled) {
+  border-bottom-color: var(--earth-deep);
+}
+
+.filters__all:disabled {
+  color: var(--ink-faint);
+  cursor: default;
+}
+
+.filters__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 5px 10px 5px 7px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-pill);
+  background: rgba(251, 247, 238, 0.66);
+  color: var(--ink-soft);
+  font-family: var(--font);
+  font-size: var(--text-sm);
+  letter-spacing: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out),
+    color var(--duration-base) var(--ease-out),
+    opacity var(--duration-base) var(--ease-out);
+}
+
+.filter[data-on='true'] {
+  background: #fffdf7;
+  border-color: var(--earth);
+  color: var(--ink);
+}
+
+/* Off state: recede without disappearing, so the legend stays readable. */
+.filter[data-on='false'] {
+  opacity: 0.52;
+}
+
+.filter[data-on='false'] .filter__glyph {
+  filter: grayscale(1);
+}
+
+.filter:hover {
+  border-color: var(--earth);
+}
+
+.filter__glyph {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  transition: filter var(--duration-base) var(--ease-out);
+}
+
+.filter__label {
+  white-space: nowrap;
+}
+
+.filter__count {
+  font-size: 10px;
+  letter-spacing: var(--track-nav);
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 520px) {
+  .filter {
+    font-size: 12.5px;
+    padding: 4px 9px 4px 6px;
+  }
+}

@@ -1,0 +1,95 @@
+/* Buttons as ink stamps: hairline rules, tracked small caps, no fill weight
+   beyond what the paper can carry. Sizes follow the reference's scale. */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-family: var(--font);
+  font-weight: 400;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out),
+    color var(--duration-base) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-out),
+    transform var(--duration-base) var(--ease-out);
+}
+
+.btn:hover {
+  transform: translateY(-1px);
+}
+
+.btn:active {
+  transform: translateY(0);
+}
+
+/* ---- Sizes ---- */
+
+.btn--md {
+  padding: 0.6rem 1.15rem;
+  font-size: 10.5px;
+}
+
+.btn--lg {
+  padding: 0.95rem 1.85rem;
+  font-size: 11.5px;
+}
+
+/* ---- Variants ---- */
+
+.btn--primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+  box-shadow: var(--shadow-md);
+}
+
+.btn--primary:hover {
+  background: #1b1814;
+  box-shadow: var(--shadow-lg);
+}
+
+.btn--secondary {
+  background: rgba(250, 246, 238, 0.5);
+  border-color: var(--hairline-strong);
+  color: var(--ink);
+}
+
+.btn--secondary:hover {
+  background: rgba(255, 252, 244, 0.92);
+  border-color: var(--earth);
+  color: var(--earth-deep);
+}
+
+.btn--ghost {
+  background: transparent;
+  color: var(--ink-soft);
+}
+
+.btn--ghost:hover {
+  color: var(--ink);
+  background: rgba(255, 252, 244, 0.6);
+}
+
+/* Earth variant for the single strongest action on a page. */
+.btn--earth {
+  background: var(--earth);
+  border-color: var(--earth);
+  color: #fdf9f0;
+  box-shadow: var(--shadow-md);
+}
+
+.btn--earth:hover {
+  background: var(--earth-deep);
+  border-color: var(--earth-deep);
+  box-shadow: var(--shadow-lg);
+}

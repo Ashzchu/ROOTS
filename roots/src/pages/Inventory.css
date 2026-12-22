@@ -1,0 +1,330 @@
+/* /inventory — the Cultural Inventory: shelves, then the shelf browser. */
+
+.inventory {
+  padding-block: clamp(96px, 12svh, 140px) clamp(56px, 9svh, 104px);
+}
+
+.inventory__head {
+  max-width: 68ch;
+}
+
+.inventory__title {
+  margin-top: 10px;
+  font-family: var(--display);
+  font-size: clamp(2.1rem, 4.2vw, 3.2rem);
+  font-weight: 400;
+  line-height: 1.06;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.inventory__title em {
+  font-style: italic;
+  color: var(--earth-deep);
+}
+
+.inventory__lede {
+  margin-top: 16px;
+  font-size: var(--text-md);
+  font-weight: 300;
+  line-height: 1.72;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+/* ---- archive totals ---- */
+
+.inventory__stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-top: clamp(24px, 3.4vh, 36px);
+  padding: 18px 0;
+  border-block: 1px solid var(--hairline);
+}
+
+.inventory__stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.inventory__stats dt {
+  order: 2;
+  font-size: 10px;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  overflow-wrap: anywhere;
+}
+
+.inventory__stats dd {
+  order: 1;
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(1.6rem, 2.6vw, 2.1rem);
+  line-height: 1;
+  color: var(--ink);
+}
+
+/* ---- the six shelves ---- */
+
+.inventory__shelves {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(18px, 2.4vw, 28px);
+  margin-top: clamp(28px, 4vh, 44px);
+  align-items: stretch;
+}
+
+.inventory__shelves > li {
+  display: flex;
+}
+
+.inventory__shelves .category-card {
+  flex: 1;
+}
+
+/* ---- the browser ---- */
+
+.inventory__browser {
+  margin-top: clamp(48px, 7vh, 76px);
+  padding-top: clamp(28px, 4vh, 44px);
+  border-top: 1px solid var(--hairline-strong);
+  scroll-margin-top: calc(var(--nav-height) + 16px);
+}
+
+.inventory__browser-head {
+  max-width: 62ch;
+}
+
+.inventory__browser-title {
+  margin-top: 8px;
+  font-family: var(--display);
+  font-size: clamp(1.9rem, 3.4vw, 2.7rem);
+  font-weight: 400;
+  line-height: 1.08;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.inventory__browser-blurb {
+  margin-top: 12px;
+  font-size: var(--text-md);
+  font-weight: 300;
+  line-height: 1.7;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+.inventory__browser-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 16px;
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+.inventory__browser-counts strong {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: var(--text-lg);
+  color: var(--ink);
+}
+
+/* Category tabs — real links, current shelf marked. */
+
+.inventory__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: clamp(22px, 3vh, 32px);
+}
+
+.inventory__tab {
+  --cat-ink: var(--earth-deep);
+
+  padding: 6px 12px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-pill);
+  background: rgba(251, 247, 238, 0.6);
+  color: var(--ink-soft);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  transition:
+    background-color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out),
+    color var(--duration-base) var(--ease-out);
+}
+
+.inventory__tab:hover {
+  border-color: var(--cat-ink);
+  color: var(--ink);
+}
+
+.inventory__tab[data-active='true'] {
+  background: #fffdf7;
+  border-color: var(--cat-ink);
+  color: var(--cat-ink);
+  font-weight: 500;
+  box-shadow: var(--shadow-sm);
+}
+
+/* ---- results ---- */
+
+.inventory__browser .inventory-filters {
+  margin-top: 16px;
+}
+
+.inventory__results {
+  margin-top: 16px;
+  font-size: var(--text-sm);
+  letter-spacing: 0.02em;
+  color: var(--ink-soft);
+}
+
+.inventory__results strong {
+  font-family: var(--display);
+  font-size: var(--text-lg);
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.inventory__results-clear {
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--hairline-strong);
+  background: transparent;
+  font: inherit;
+  color: var(--earth-deep);
+  cursor: pointer;
+}
+
+.inventory__results-clear:hover {
+  color: var(--ink);
+}
+
+.inventory__results-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(16px, 2.2vw, 26px);
+  margin-top: clamp(18px, 2.6vh, 28px);
+  align-items: stretch;
+}
+
+.inventory__results-grid > li {
+  display: flex;
+  min-width: 0;
+}
+
+.inventory__results-grid .contribution-card {
+  flex: 1;
+}
+
+/* ---- empty + invalid states ---- */
+
+.inventory__empty,
+.inventory__invalid {
+  margin-top: clamp(20px, 3vh, 30px);
+  padding: clamp(22px, 3vw, 36px);
+  border: 1px dashed var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background: rgba(251, 247, 238, 0.45);
+}
+
+.inventory__empty-title,
+.inventory__invalid-title {
+  margin-top: 8px;
+  font-family: var(--display);
+  font-size: clamp(1.5rem, 2.6vw, 2rem);
+  font-weight: 400;
+  line-height: 1.12;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.inventory__empty-lede,
+.inventory__invalid-lede {
+  margin-top: 10px;
+  max-width: 58ch;
+  font-weight: 300;
+  line-height: 1.7;
+  color: var(--ink-soft);
+}
+
+.inventory__empty-actions,
+.inventory__invalid-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 22px;
+  margin-top: 20px;
+}
+
+.inventory__empty-link {
+  font-size: var(--text-sm);
+  letter-spacing: var(--track-nav);
+  color: var(--earth-deep);
+  border-bottom: 1px solid var(--hairline-strong);
+  padding-bottom: 3px;
+}
+
+.inventory__empty-link:hover {
+  color: var(--ink);
+  border-color: var(--earth-deep);
+}
+
+.inventory__invalid {
+  margin-top: clamp(28px, 4vh, 44px);
+}
+
+/* ---- elsewhere ---- */
+
+.inventory__elsewhere {
+  margin-top: clamp(44px, 6vh, 68px);
+  padding: clamp(22px, 3vw, 34px);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: rgba(251, 247, 238, 0.45);
+}
+
+.inventory__elsewhere-lede {
+  margin-top: 8px;
+  max-width: 60ch;
+  font-weight: 300;
+  line-height: 1.7;
+  color: var(--ink-soft);
+}
+
+.inventory__elsewhere-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+/* ---- responsive ---- */
+
+@media (max-width: 960px) {
+  .inventory__shelves {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .inventory__results-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 620px) {
+  .inventory__shelves {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inventory__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

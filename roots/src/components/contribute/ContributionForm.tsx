@@ -1,0 +1,921 @@
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
+import { Link } from 'react-router-dom';
+import { stories } from '../../services/folkloreService';
+import { categories } from '../../map/categories';
+import {
+  ACCOUNT_BASES,
+  CONTRIBUTOR_TYPES,
+  EMPTY_FILES,
+  EMPTY_VALUES,
+  errorCount,
+  hasErrors,
+  validateContribution,
+  type AccountBasis,
+  type ContributorType,
+  type ContributionValues,
+  type FieldErrors,
+  type FilesByField,
+} from '../../contributions/validation';
+import {
+  downloadSubmissionCopy,
+  submitContribution,
+  type SubmissionReceipt,
+} from '../../services/contributionService';
+import { clearDraft, hasDraftContent, loadDraft, saveDraft } from '../../contributions/draft';
+import FileField from './FileField';
+import SubmissionPreview from './SubmissionPreview';
+import './ContributionForm.css';
+
+const COUNTRY_SUGGESTIONS = [...new Set(stories.map((s) => s.country))].sort();
+const LANGUAGE_SUGGESTIONS = [...new Set(stories.map((s) => s.language))].sort();
+
+type FileMeta = { field: string; name: string; size: number; type: string };
+
+function filesMeta(files: FilesByField): FileMeta[] {
+  const out: FileMeta[] = [];
+  (Object.keys(files) as (keyof FilesByField)[]).forEach((kind) =>
+    files[kind].forEach((f) =>
+      out.push({ field: kind, name: f.name, size: f.size, type: f.type || 'unknown' }),
+    ),
+  );
+  return out;
+}
+
+function domIdFor(field: string): string {
+  if (field === 'photographs' || field === 'audioRecordings' || field === 'documents') {
+    return `contribution-files-${field}`;
+  }
+  if (field === 'attachments') return 'contribution-files-photographs';
+  return `contribution-${field}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Small field shell                                                   */
+/* ------------------------------------------------------------------ */
+
+interface FieldProps {
+  id: string;
+  label: string;
+  optional?: boolean;
+  hint?: ReactNode;
+  error?: string;
+  children: ReactNode;
+  className?: string;
+}
+
+function Field({ id, label, optional, hint, error, children, className = '' }: FieldProps) {
+  return (
+    <div className={`contribution__field ${className}`.trim()}>
+      <label htmlFor={id} className="contribution__label">
+        {label}
+        {optional && <span className="contribution__optional">Optional</span>}
+      </label>
+      {hint && (
+        <p className="contribution__hint" id={`${id}-hint`}>
+          {hint}
+        </p>
+      )}
+      {children}
+      {error && (
+        <p className="contribution__error" id={`${id}-error`} role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* The form                                                            */
+/* ------------------------------------------------------------------ */
+
+export default function ContributionForm() {
+  const [values, setValues] = useState<ContributionValues>(() => loadDraft()?.values ?? EMPTY_VALUES);
+  const [files, setFiles] = useState<FilesByField>(EMPTY_FILES);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const [draftInfo, setDraftInfo] = useState<{ savedAt: string } | null>(() =>
+    loadDraft() ? { savedAt: loadDraft()?.savedAt ?? '' } : null,
+  );
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
+
+  const [receipt, setReceipt] = useState<SubmissionReceipt | null>(null);
+  const [lastSubmitted, setLastSubmitted] = useState<{
+    values: ContributionValues;
+    files: FileMeta[];
+  } | null>(null);
+  const [serverError, setServerError] = useState<{ message: string } | null>(null);
+
+  const formRef = useRef<HTMLFormElement>(null);
+  const receiptRef = useRef<HTMLElement>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
+
+  /* Keep an on-device draft of the text fields while writing. Files are
+     never drafted (they cannot be restored), and the UI says so. */
+  useEffect(() => {
+    if (!hasDraftContent(values)) {
+      clearDraft();
+      setDraftSavedAt(null);
+      return;
+    }
+    const t = window.setTimeout(() => {
+      const saved = saveDraft(values);
+      if (saved) setDraftSavedAt(saved);
+    }, 450);
+    return () => window.clearTimeout(t);
+  }, [values]);
+
+  useEffect(() => {
+    if (receipt) receiptRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [receipt]);
+
+  const errors: FieldErrors = useMemo(
+    () => validateContribution(values, files),
+    [values, files],
+  );
+
+  const update = <K extends keyof ContributionValues>(field: K, value: ContributionValues[K]) =>
+    setValues((v) => ({ ...v, [field]: value }));
+
+  const blur = (field: string) => setTouched((t) => ({ ...t, [field]: true }));
+  const showError = (field: string) =>
+    touched[field] || submitAttempted ? errors[field] : undefined;
+
+  const inputProps = (field: string, describedBy?: string) => ({
+    'aria-invalid': Boolean(showError(field)),
+    'aria-describedby':
+      [describedBy, showError(field) ? `contribution-${field}-error` : undefined]
+        .filter(Boolean)
+        .join(' ') || undefined,
+    onBlur: () => blur(field),
+  });
+
+  const discardDraft = () => {
+    clearDraft();
+    setValues(EMPTY_VALUES);
+    setFiles(EMPTY_FILES);
+    setTouched({});
+    setSubmitAttempted(false);
+    setDraftInfo(null);
+    setDraftSavedAt(null);
+  };
+
+  const onDownloadCopy = () => {
+    downloadSubmissionCopy(values, filesMeta(files));
+  };
+
+  const onSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (submitting) return;
+
+    const allTouched: Record<string, boolean> = {};
+    Object.keys(EMPTY_VALUES).forEach((k) => (allTouched[k] = true));
+    allTouched.photographs = allTouched.audioRecordings = allTouched.documents = true;
+    setTouched(allTouched);
+    setSubmitAttempted(true);
+    setServerError(null);
+
+    if (hasErrors(errors)) {
+      const first = Object.keys(errors).find((k) => errors[k]);
+      if (first) {
+        window.setTimeout(() => document.getElementById(domIdFor(first))?.focus(), 30);
+      }
+      return;
+    }
+
+    setSubmitting(true);
+    const result = await submitContribution(values, files);
+    setSubmitting(false);
+
+    if (!result.ok) {
+      // Nothing was received. The draft stays exactly where it is; the
+      // banner says what happened and offers a downloadable copy.
+      setServerError({ message: result.message });
+      return;
+    }
+
+    setLastSubmitted({ values, files: filesMeta(files) });
+    setReceipt(result.receipt);
+    clearDraft();
+    setDraftInfo(null);
+    setDraftSavedAt(null);
+    setValues(EMPTY_VALUES);
+    setFiles(EMPTY_FILES);
+    setTouched({});
+    setSubmitAttempted(false);
+  };
+
+  const invalidFields = Object.entries(errors).filter(([, msg]) => Boolean(msg));
+
+  return (
+    <div className="contribution">
+      <div className="contribution__layout">
+        <div className="contribution__main">
+          {/* ---- restored draft ---- */}
+          {draftInfo && !receipt && (
+            <p className="contribution__draft-note" role="status">
+              We restored your unfinished draft from this device
+              {draftInfo.savedAt
+                ? ` (saved ${new Date(draftInfo.savedAt).toLocaleString([], {
+                    day: 'numeric',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })})`
+                : ''}
+              . Attachments are not kept in drafts — please reattach any files.
+              <button type="button" className="contribution__draft-discard" onClick={discardDraft}>
+                Discard draft
+              </button>
+            </p>
+          )}
+
+          {/* ---- server receipt ---- */}
+          {receipt && lastSubmitted && (
+            <section
+              ref={receiptRef}
+              className="contribution__receipt"
+              aria-labelledby="contribution-receipt-title"
+              role="status"
+            >
+              <p className="section-label">Submission received</p>
+              <h2 id="contribution-receipt-title" className="contribution__receipt-title">
+                Thank you — your account is <em>received</em>
+              </h2>
+              <p className="contribution__receipt-ref">
+                Reference <strong>{receipt.reference}</strong>
+                <span aria-hidden="true"> · </span>
+                received{' '}
+                {new Date(receipt.receivedAt).toLocaleString([], {
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </p>
+              <p className="contribution__receipt-stamp">
+                Unverified · Pending review — not labelled historically verified
+              </p>
+              <p className="contribution__receipt-body">
+                “{lastSubmitted.values.title}” has been stored exactly as you entered it,
+                under the provenance you stated (
+                {ACCOUNT_BASES.find((b) => b.id === lastSubmitted.values.accountBasis)?.label ??
+                  'your stated basis'}
+                ). A reviewer will read it with the community it belongs to before anything
+                is published. Until then it carries no verdict from ROOTS — neither verified
+                nor doubted.
+              </p>
+              <p className="contribution__receipt-actions">
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--md"
+                  onClick={() =>
+                    downloadSubmissionCopy(
+                      lastSubmitted.values,
+                      lastSubmitted.files,
+                      receipt,
+                    )
+                  }
+                >
+                  Download your copy
+                </button>
+                <Link to="/inventory" className="btn btn--secondary btn--md">
+                  Browse the Cultural Inventory
+                </Link>
+                <button
+                  type="button"
+                  className="btn btn--primary btn--md"
+                  onClick={() => {
+                    formRef.current?.scrollIntoView({ behavior: 'smooth' });
+                    window.setTimeout(() => titleInputRef.current?.focus(), 350);
+                  }}
+                >
+                  Add another account
+                </button>
+              </p>
+            </section>
+          )}
+
+          {/* ---- server failure, honestly ---- */}
+          {serverError && (
+            <div className="contribution__server-error" role="alert">
+              <p className="contribution__server-error-title">This account was not sent</p>
+              <p>{serverError.message}</p>
+              <p className="contribution__server-error-actions">
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--md"
+                  onClick={onDownloadCopy}
+                >
+                  Download a copy of this submission
+                </button>
+                <span>Your draft is preserved on this device so you can retry.</span>
+              </p>
+            </div>
+          )}
+
+          <form ref={formRef} className="contribution__form" onSubmit={onSubmit} noValidate>
+            {/* Validation summary, only after a submit attempt. */}
+            {submitAttempted && invalidFields.length > 0 && (
+              <div className="contribution__summary" role="alert" tabIndex={-1}>
+                <p className="contribution__summary-title">
+                  A few things need attention — {errorCount(errors)}{' '}
+                  {errorCount(errors) === 1 ? 'field is' : 'fields are'} incomplete.
+                </p>
+                <ul className="contribution__summary-list">
+                  {invalidFields.map(([field, message]) => (
+                    <li key={field}>
+                      <a
+                        href={`#${domIdFor(field)}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          document.getElementById(domIdFor(field))?.focus();
+                          document.getElementById(domIdFor(field))?.scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'center',
+                          });
+                        }}
+                      >
+                        {message}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* ---------- 1 · The story ---------- */}
+            <section className="contribution__section" aria-labelledby="contribution-s1">
+              <h2 id="contribution-s1" className="contribution__section-title">
+                <span className="contribution__index" aria-hidden="true">1</span>
+                The story
+              </h2>
+
+              <Field
+                id="contribution-title"
+                label="Story or tradition title"
+                error={showError('title')}
+                hint="The name it is known by where it belongs, in its own words."
+              >
+                <input
+                  ref={titleInputRef}
+                  id="contribution-title"
+                  type="text"
+                  className="contribution__input"
+                  value={values.title}
+                  placeholder="e.g. The Night the River Sang"
+                  autoComplete="off"
+                  {...inputProps('title', 'contribution-title-hint')}
+                  onChange={(e) => update('title', e.target.value)}
+                />
+              </Field>
+
+              <Field
+                id="contribution-category"
+                label="Cultural category"
+                error={showError('category')}
+              >
+                <select
+                  id="contribution-category"
+                  className="contribution__input contribution__select"
+                  value={values.category}
+                  {...inputProps('category')}
+                  onChange={(e) =>
+                    update('category', e.target.value as ContributionValues['category'])
+                  }
+                >
+                  <option value="">Choose a category…</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </section>
+
+            {/* ---------- 2 · Where it belongs ---------- */}
+            <section className="contribution__section" aria-labelledby="contribution-s2">
+              <h2 id="contribution-s2" className="contribution__section-title">
+                <span className="contribution__index" aria-hidden="true">2</span>
+                Where it belongs
+              </h2>
+              <p className="contribution__section-lede">
+                As specific as you can — the atlas keeps accounts at the level of the
+                village they were told in.
+              </p>
+
+              <div className="contribution__grid">
+                <Field
+                  id="contribution-country"
+                  label="Country"
+                  error={showError('country')}
+                  hint="Suggestions cover the countries already in the archive; type any country."
+                >
+                  <input
+                    id="contribution-country"
+                    type="text"
+                    className="contribution__input"
+                    value={values.country}
+                    placeholder="e.g. India"
+                    list="contribution-countries"
+                    autoComplete="country-name"
+                    {...inputProps('country', 'contribution-country-hint')}
+                    onChange={(e) => update('country', e.target.value)}
+                  />
+                  <datalist id="contribution-countries">
+                    {COUNTRY_SUGGESTIONS.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                </Field>
+
+                <Field
+                  id="contribution-state"
+                  label="State or province"
+                  optional
+                  error={showError('state')}
+                >
+                  <input
+                    id="contribution-state"
+                    type="text"
+                    className="contribution__input"
+                    value={values.state}
+                    placeholder="e.g. Kerala"
+                    autoComplete="address-level1"
+                    {...inputProps('state')}
+                    onChange={(e) => update('state', e.target.value)}
+                  />
+                </Field>
+
+                <Field
+                  id="contribution-district"
+                  label="District"
+                  optional
+                  error={showError('district')}
+                >
+                  <input
+                    id="contribution-district"
+                    type="text"
+                    className="contribution__input"
+                    value={values.district}
+                    placeholder="e.g. Thrissur"
+                    {...inputProps('district')}
+                    onChange={(e) => update('district', e.target.value)}
+                  />
+                </Field>
+
+                <Field
+                  id="contribution-village"
+                  label="Village or specific location"
+                  error={showError('village')}
+                  hint="A neighbourhood, a grove, a bend in the river — whatever pinpoints it."
+                >
+                  <input
+                    id="contribution-village"
+                    type="text"
+                    className="contribution__input"
+                    value={values.village}
+                    placeholder="e.g. Cheruthuruthy"
+                    {...inputProps('village', 'contribution-village-hint')}
+                    onChange={(e) => update('village', e.target.value)}
+                  />
+                </Field>
+              </div>
+            </section>
+
+            {/* ---------- 3 · The account itself ---------- */}
+            <section className="contribution__section" aria-labelledby="contribution-s3">
+              <h2 id="contribution-s3" className="contribution__section-title">
+                <span className="contribution__index" aria-hidden="true">3</span>
+                The account itself
+              </h2>
+              <p className="contribution__section-lede">
+                Write it as it was told. Your wording is preserved exactly as submitted —
+                translations are kept alongside, never instead.
+              </p>
+
+              <Field
+                id="contribution-description"
+                label="Description of the story"
+                error={showError('description')}
+                hint={
+                  <>
+                    {values.description.length.toLocaleString()} / 10,000 characters.
+                    A few sentences is plenty to begin.
+                  </>
+                }
+              >
+                <textarea
+                  id="contribution-description"
+                  className="contribution__input contribution__textarea"
+                  rows={7}
+                  value={values.description}
+                  placeholder="Tell it the way it was told to you…"
+                  {...inputProps('description', 'contribution-description-hint')}
+                  onChange={(e) => update('description', e.target.value)}
+                />
+              </Field>
+
+              <div className="contribution__grid">
+                <Field
+                  id="contribution-originalLanguage"
+                  label="Original language"
+                  error={showError('originalLanguage')}
+                  hint="The language the account was originally told in."
+                >
+                  <input
+                    id="contribution-originalLanguage"
+                    type="text"
+                    className="contribution__input"
+                    value={values.originalLanguage}
+                    placeholder="e.g. Quechua, Malayalam, Yoruba"
+                    list="contribution-languages"
+                    {...inputProps('originalLanguage', 'contribution-originalLanguage-hint')}
+                    onChange={(e) => update('originalLanguage', e.target.value)}
+                  />
+                  <datalist id="contribution-languages">
+                    {LANGUAGE_SUGGESTIONS.map((l) => (
+                      <option key={l} value={l} />
+                    ))}
+                  </datalist>
+                </Field>
+
+                <Field
+                  id="contribution-source"
+                  label="Source of the account"
+                  error={showError('source')}
+                  hint="Who told it, where you heard or read it, and when."
+                >
+                  <input
+                    id="contribution-source"
+                    type="text"
+                    className="contribution__input"
+                    value={values.source}
+                    placeholder="e.g. Told by my grandmother in Kochi, 2024"
+                    {...inputProps('source', 'contribution-source-hint')}
+                    onChange={(e) => update('source', e.target.value)}
+                  />
+                </Field>
+              </div>
+
+              <Field
+                id="contribution-translatedVersion"
+                label="Translated version"
+                optional
+                error={showError('translatedVersion')}
+                hint="A translation, if you have one. Leave blank if the description is already in the language you want read."
+              >
+                <textarea
+                  id="contribution-translatedVersion"
+                  className="contribution__input contribution__textarea contribution__textarea--short"
+                  rows={4}
+                  value={values.translatedVersion}
+                  placeholder="Translation of the account above…"
+                  {...inputProps('translatedVersion', 'contribution-translatedVersion-hint')}
+                  onChange={(e) => update('translatedVersion', e.target.value)}
+                />
+              </Field>
+            </section>
+
+            {/* ---------- 4 · How you know it ---------- */}
+            <section className="contribution__section" aria-labelledby="contribution-s4">
+              <h2 id="contribution-s4" className="contribution__section-title">
+                <span className="contribution__index" aria-hidden="true">4</span>
+                How you know it
+              </h2>
+              <p className="contribution__section-lede">
+                This is your statement, kept with the account. It is not checked or
+                endorsed by ROOTS at submission — it travels with the story so a
+                reviewer can read it in context.
+              </p>
+
+              <fieldset
+                className="choice-group"
+                onBlur={() => blur('accountBasis')}
+                aria-invalid={Boolean(showError('accountBasis'))}
+              >
+                <legend className="contribution__label">How do you know this story?</legend>
+                <div className="choice-group__grid choice-group__grid--basis">
+                  {ACCOUNT_BASES.map((basis) => (
+                    <label key={basis.id} className="choice-card">
+                      <input
+                        type="radio"
+                        name="account-basis"
+                        value={basis.id}
+                        checked={values.accountBasis === basis.id}
+                        onChange={() => update('accountBasis', basis.id as AccountBasis)}
+                      />
+                      <span className="choice-card__title">{basis.label}</span>
+                      <span className="choice-card__blurb">{basis.blurb}</span>
+                    </label>
+                  ))}
+                </div>
+                {showError('accountBasis') && (
+                  <p className="contribution__error" id="contribution-accountBasis-error" role="alert">
+                    {showError('accountBasis')}
+                  </p>
+                )}
+              </fieldset>
+
+              <fieldset
+                className="choice-group"
+                onBlur={() => blur('contributorType')}
+                aria-invalid={Boolean(showError('contributorType'))}
+              >
+                <legend className="contribution__label">I am contributing as a…</legend>
+                <div className="choice-group__grid choice-group__grid--types">
+                  {CONTRIBUTOR_TYPES.map((type) => (
+                    <label key={type.id} className="choice-card choice-card--pill">
+                      <input
+                        type="radio"
+                        name="contributor-type"
+                        value={type.id}
+                        checked={values.contributorType === type.id}
+                        onChange={() => update('contributorType', type.id as ContributorType)}
+                      />
+                      <span className="choice-card__title">{type.label}</span>
+                      <span className="choice-card__blurb">{type.blurb}</span>
+                    </label>
+                  ))}
+                </div>
+                {showError('contributorType') && (
+                  <p className="contribution__error" id="contribution-contributorType-error" role="alert">
+                    {showError('contributorType')}
+                  </p>
+                )}
+              </fieldset>
+
+              {values.contributorType === 'other' && (
+                <Field
+                  id="contribution-contributorTypeOther"
+                  label="Other — in your own words"
+                  error={showError('contributorTypeOther')}
+                >
+                  <input
+                    id="contribution-contributorTypeOther"
+                    type="text"
+                    className="contribution__input"
+                    value={values.contributorTypeOther}
+                    placeholder="e.g. Schoolteacher collecting for our village library"
+                    {...inputProps('contributorTypeOther')}
+                    onChange={(e) => update('contributorTypeOther', e.target.value)}
+                  />
+                </Field>
+              )}
+            </section>
+
+            {/* ---------- 5 · Credit ---------- */}
+            <section className="contribution__section" aria-labelledby="contribution-s5">
+              <h2 id="contribution-s5" className="contribution__section-title">
+                <span className="contribution__index" aria-hidden="true">5</span>
+                Credit and attribution
+              </h2>
+              <p className="contribution__section-lede">
+                Your attribution is preserved with the submission and honoured everywhere
+                the account is shown — exactly as it is for the folklore already in the
+                archive.
+              </p>
+
+              <fieldset
+                className="choice-group"
+                onBlur={() => blur('attribution')}
+                aria-invalid={Boolean(showError('attribution'))}
+              >
+                <legend className="contribution__label">May you be named?</legend>
+                <div className="choice-group__grid choice-group__grid--basis">
+                  <label className="choice-card">
+                    <input
+                      type="radio"
+                      name="attribution"
+                      value="permitted"
+                      checked={values.attribution === 'permitted'}
+                      onChange={() => update('attribution', 'permitted')}
+                    />
+                    <span className="choice-card__title">Name me as contributor</span>
+                    <span className="choice-card__blurb">
+                      Credit me by the name below, wherever this account appears.
+                    </span>
+                  </label>
+                  <label className="choice-card">
+                    <input
+                      type="radio"
+                      name="attribution"
+                      value="withheld"
+                      checked={values.attribution === 'withheld'}
+                      onChange={() => update('attribution', 'withheld')}
+                    />
+                    <span className="choice-card__title">Keep my name private</span>
+                    <span className="choice-card__blurb">
+                      My name is kept only with the submission for reviewers — it is never
+                      published.
+                    </span>
+                  </label>
+                </div>
+                {showError('attribution') && (
+                  <p className="contribution__error" id="contribution-attribution-error" role="alert">
+                    {showError('attribution')}
+                  </p>
+                )}
+              </fieldset>
+
+              <div className="contribution__grid">
+                <Field
+                  id="contribution-contributorName"
+                  label={
+                    values.attribution === 'withheld'
+                      ? 'Your name (kept privately) '
+                      : 'Credit name'
+                  }
+                  optional={values.attribution === 'withheld'}
+                  error={showError('contributorName')}
+                  hint={
+                    values.attribution === 'withheld'
+                      ? 'Optional, and never published while attribution is withheld.'
+                      : 'How you would like to be credited, if naming is permitted.'
+                  }
+                >
+                  <input
+                    id="contribution-contributorName"
+                    type="text"
+                    className="contribution__input"
+                    value={values.contributorName}
+                    placeholder="e.g. Rosa Quispe"
+                    autoComplete="name"
+                    {...inputProps(
+                      'contributorName',
+                      'contribution-contributorName-hint',
+                    )}
+                    onChange={(e) => update('contributorName', e.target.value)}
+                  />
+                </Field>
+
+                <Field
+                  id="contribution-institutionName"
+                  label="Institution or community"
+                  optional
+                  error={showError('institutionName')}
+                  hint="A choir, guild, archive or collective the account belongs to, if any."
+                >
+                  <input
+                    id="contribution-institutionName"
+                    type="text"
+                    className="contribution__input"
+                    value={values.institutionName}
+                    placeholder="e.g. Birbhum Baul Collective"
+                    {...inputProps('institutionName', 'contribution-institutionName-hint')}
+                    onChange={(e) => update('institutionName', e.target.value)}
+                  />
+                </Field>
+              </div>
+
+              <Field
+                id="contribution-contactEmail"
+                label="Contact email"
+                optional
+                error={showError('contactEmail')}
+                hint="Only so a reviewer can ask about this account. Never published with the story."
+              >
+                <input
+                  id="contribution-contactEmail"
+                  type="email"
+                  className="contribution__input"
+                  value={values.contactEmail}
+                  placeholder="you@example.org"
+                  autoComplete="email"
+                  {...inputProps('contactEmail', 'contribution-contactEmail-hint')}
+                  onChange={(e) => update('contactEmail', e.target.value)}
+                />
+              </Field>
+            </section>
+
+            {/* ---------- 6 · Attachments ---------- */}
+            <section className="contribution__section" aria-labelledby="contribution-s6">
+              <h2 id="contribution-s6" className="contribution__section-title">
+                <span className="contribution__index" aria-hidden="true">6</span>
+                Photographs, recordings and documents
+              </h2>
+              <p className="contribution__section-lede">
+                All optional. Up to five files of each kind, 25 MB per file, 50 MB per
+                submission. Attachments travel with the account and are kept with it.
+              </p>
+
+              <div className="contribution__files">
+                <FileField
+                  kind="photographs"
+                  title="Photographs"
+                  hint="Places, performers, objects — the setting the story belongs to."
+                  accept="image/*,.heic"
+                  files={files.photographs}
+                  error={showError('photographs')}
+                  onChange={(next) => setFiles((f) => ({ ...f, photographs: next }))}
+                />
+                <FileField
+                  kind="audioRecordings"
+                  title="Audio recordings"
+                  hint="A telling in the teller’s own voice, where you have permission to share it."
+                  accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac"
+                  files={files.audioRecordings}
+                  error={showError('audioRecordings')}
+                  onChange={(next) => setFiles((f) => ({ ...f, audioRecordings: next }))}
+                />
+                <FileField
+                  kind="documents"
+                  title="Documents"
+                  hint="Field notes, transcriptions, scans — anything the account rests on."
+                  accept=".pdf,.doc,.docx,.txt,.rtf,.odt"
+                  files={files.documents}
+                  error={showError('documents')}
+                  onChange={(next) => setFiles((f) => ({ ...f, documents: next }))}
+                />
+                {showError('attachments') && (
+                  <p className="contribution__error" role="alert">
+                    {showError('attachments')}
+                  </p>
+                )}
+              </div>
+            </section>
+
+            {/* ---------- Declaration + submit ---------- */}
+            <section className="contribution__section contribution__declare" aria-labelledby="contribution-s7">
+              <h2 id="contribution-s7" className="contribution__section-title">
+                <span className="contribution__index" aria-hidden="true">7</span>
+                Declaration
+              </h2>
+
+              <div className="contribution__field">
+                <label className="contribution__check">
+                  <input
+                    type="checkbox"
+                    id="contribution-declaration"
+                    checked={values.declaration}
+                    aria-invalid={Boolean(showError('declaration'))}
+                    aria-describedby={
+                      showError('declaration') ? 'contribution-declaration-error' : undefined
+                    }
+                    onBlur={() => blur('declaration')}
+                    onChange={(e) => update('declaration', e.target.checked)}
+                  />
+                  <span className="contribution__check-text">
+                    I confirm this account is shared in good faith, that I have the right to
+                    share it — including any attachments — and I understand ROOTS will store
+                    it as received, <strong>unverified and pending review</strong>, and will
+                    not publish it under a name I have asked to keep private.
+                  </span>
+                </label>
+                {showError('declaration') && (
+                  <p className="contribution__error" id="contribution-declaration-error" role="alert">
+                    {showError('declaration')}
+                  </p>
+                )}
+              </div>
+
+              <div className="contribution__submit-row">
+                <button
+                  type="submit"
+                  className="btn btn--primary btn--md"
+                  disabled={submitting}
+                  aria-busy={submitting}
+                >
+                  {submitting ? 'Sending…' : 'Submit this account'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--md"
+                  onClick={onDownloadCopy}
+                >
+                  Download a copy of this submission
+                </button>
+              </div>
+
+              <p className="contribution__draft-status" role="status" aria-live="polite">
+                {draftSavedAt
+                  ? `Draft saved on this device at ${new Date(draftSavedAt).toLocaleTimeString(
+                      [],
+                      { hour: '2-digit', minute: '2-digit' },
+                    )}. It is not a submission until you send it below.`
+                  : 'While you write, a draft is kept on this device (text only — attachments are not saved). It is not a submission until you send it.'}
+              </p>
+              <p className="contribution__submit-note">
+                Submissions are received <strong>unverified, pending review</strong>. ROOTS
+                does not label any account historically verified when it arrives.
+              </p>
+            </section>
+          </form>
+        </div>
+
+        <SubmissionPreview values={values} files={files} />
+      </div>
+    </div>
+  );
+}

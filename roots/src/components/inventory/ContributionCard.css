@@ -1,0 +1,197 @@
+/* A catalogue card for one contribution. Colour arrives as --cat/--cat-ink
+   per category; layout stays one shape so shelves read as one archive. */
+
+.contribution-card {
+  --cat: var(--botanical);
+  --cat-ink: var(--botanical-deep);
+
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--hairline-strong);
+  border-top: 3px solid var(--cat);
+  border-radius: var(--radius-sm);
+  background:
+    linear-gradient(180deg, rgba(255, 253, 247, 0.75), rgba(246, 242, 232, 0.5)),
+    var(--paper-lift);
+  box-shadow: var(--shadow-sm);
+  transition:
+    transform var(--duration-base) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out);
+}
+
+.contribution-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--cat-ink);
+  border-top-color: var(--cat);
+}
+
+.contribution-card__main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding: 18px 20px 6px;
+  color: inherit;
+}
+
+.contribution-card__head {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.contribution-card__glyph {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.contribution-card__category {
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--cat-ink);
+}
+
+.contribution-card__versions {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.contribution-card__title {
+  margin-top: 10px;
+  font-family: var(--display);
+  font-size: clamp(1.25rem, 1.6vw, 1.5rem);
+  font-weight: 400;
+  line-height: 1.14;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.contribution-card__main:hover .contribution-card__title {
+  color: var(--cat-ink);
+}
+
+.contribution-card__summary {
+  margin-top: 8px;
+  font-size: var(--text-sm);
+  font-weight: 300;
+  line-height: 1.65;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+.contribution-card__meta {
+  display: grid;
+  grid-template-columns: 1.5fr 0.8fr 1.1fr;
+  gap: var(--space-3);
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+}
+
+.contribution-card__meta dt {
+  font-size: 9.5px;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  overflow-wrap: anywhere;
+}
+
+.contribution-card__meta dd {
+  margin: 3px 0 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.contribution-card__withheld {
+  margin: 10px 20px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--hairline);
+  border-left: 2px solid var(--earth);
+  background: rgba(154, 106, 62, 0.08);
+  font-size: var(--text-sm);
+  font-style: italic;
+  line-height: 1.55;
+  color: var(--earth-deep);
+}
+
+.contribution-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.6rem 1.4rem;
+  margin-top: auto;
+  padding: 14px 20px 18px;
+}
+
+.contribution-card__open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--text-sm);
+  letter-spacing: var(--track-nav);
+  color: var(--cat-ink);
+  border-bottom: 1px solid var(--hairline-strong);
+  padding-bottom: 3px;
+  transition:
+    color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out);
+}
+
+.contribution-card__open svg {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--duration-base) var(--ease-out);
+}
+
+.contribution-card__open:hover {
+  color: var(--ink);
+  border-color: var(--cat-ink);
+}
+
+.contribution-card__open:hover svg {
+  transform: translateX(3px);
+}
+
+.contribution-card__atlas {
+  margin-left: auto;
+  font-size: var(--text-sm);
+  letter-spacing: var(--track-nav);
+  color: var(--earth-deep);
+  border-bottom: 1px solid var(--hairline-strong);
+  padding-bottom: 3px;
+  transition:
+    color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out);
+}
+
+.contribution-card__atlas:hover {
+  color: var(--ink);
+  border-color: var(--earth-deep);
+}
+
+@media (max-width: 420px) {
+  .contribution-card__meta {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .contribution-card__atlas {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .contribution-card,
+  .contribution-card__open,
+  .contribution-card__open svg,
+  .contribution-card__atlas {
+    transition: none;
+  }
+}

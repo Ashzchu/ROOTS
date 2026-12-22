@@ -1,0 +1,106 @@
+/* Homepage Cultural Inventory section — compact shelves between the pillars
+   and the consensus note. */
+
+.inventory-section {
+  padding-block: clamp(10px, 2vh, 24px) clamp(8px, 2vh, 20px);
+  scroll-margin-top: calc(var(--nav-height) + 12px);
+}
+
+.inventory-section__head {
+  max-width: 62ch;
+}
+
+.inventory-section__title {
+  margin-top: 10px;
+  font-family: var(--display);
+  font-size: clamp(1.9rem, 3.6vw, 2.8rem);
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.inventory-section__title em {
+  font-style: italic;
+  color: var(--earth-deep);
+}
+
+.inventory-section__lede {
+  margin-top: 14px;
+  font-size: var(--text-md);
+  font-weight: 300;
+  line-height: 1.72;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+.inventory-section__shelves {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(18px, 2.4vw, 28px);
+  margin-top: clamp(26px, 4vh, 40px);
+  align-items: stretch;
+}
+
+.inventory-section__shelves > li {
+  display: flex;
+  min-width: 0;
+}
+
+.inventory-section__shelves .category-card {
+  flex: 1;
+}
+
+.inventory-section__more {
+  margin-top: clamp(20px, 3vh, 30px);
+  text-align: center;
+}
+
+.inventory-section__more-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: var(--text-sm);
+  letter-spacing: var(--track-nav);
+  color: var(--earth-deep);
+  border-bottom: 1px solid var(--hairline-strong);
+  padding-bottom: 3px;
+  transition:
+    color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out);
+}
+
+.inventory-section__more-link svg {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--duration-base) var(--ease-out);
+}
+
+.inventory-section__more-link:hover {
+  color: var(--ink);
+  border-color: var(--earth-deep);
+}
+
+.inventory-section__more-link:hover svg {
+  transform: translateX(3px);
+}
+
+@media (max-width: 960px) {
+  .inventory-section__shelves {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  .inventory-section__shelves {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inventory-section__more-link,
+  .inventory-section__more-link svg {
+    transition: none;
+  }
+}

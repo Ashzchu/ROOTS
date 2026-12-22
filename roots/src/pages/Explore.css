@@ -1,0 +1,132 @@
+/* /explore — the atlas page. */
+
+.explore {
+  padding-block: clamp(104px, 13svh, 148px) clamp(48px, 8svh, 92px);
+}
+
+.explore__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: clamp(20px, 4vw, 48px);
+  flex-wrap: wrap;
+  margin-bottom: clamp(22px, 3vh, 32px);
+}
+
+.explore__intro {
+  max-width: 46ch;
+}
+
+.explore__title {
+  font-family: var(--display);
+  font-size: clamp(1.9rem, 3.6vw, 2.75rem);
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.explore__title em {
+  font-style: italic;
+  color: var(--earth-deep);
+}
+
+.explore__lede {
+  margin-top: 12px;
+  font-size: var(--text-md);
+  font-weight: 300;
+  line-height: 1.7;
+  color: var(--ink-soft);
+}
+
+.explore__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 17.5rem;
+  gap: clamp(20px, 2.6vw, 34px);
+  align-items: start;
+}
+
+.explore__mapwrap {
+  position: relative;
+  min-width: 0;
+}
+
+.explore__rail {
+  display: grid;
+  gap: clamp(18px, 2.6vh, 26px);
+  position: sticky;
+  top: 6.4rem;
+  max-height: calc(100svh - 8rem);
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(43, 39, 33, 0.24) transparent;
+}
+
+.explore__rail::-webkit-scrollbar {
+  width: 6px;
+}
+
+.explore__rail::-webkit-scrollbar-thumb {
+  background: rgba(43, 39, 33, 0.2);
+  border-radius: 3px;
+}
+
+.explore__legend {
+  padding-top: clamp(14px, 2vh, 20px);
+  border-top: 1px solid var(--hairline);
+}
+
+.explore__legend-label {
+  margin-bottom: 10px;
+}
+
+.explore__legend-body {
+  margin-bottom: 10px;
+  font-size: var(--text-sm);
+  font-weight: 300;
+  line-height: 1.65;
+  color: var(--ink-soft);
+}
+
+.explore__legend-body:last-child {
+  margin-bottom: 0;
+}
+
+/* ---- Responsive ---- */
+
+@media (max-width: 980px) {
+  .explore__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Filters come first on narrow screens: they are the legend too. */
+  .explore__rail {
+    order: -1;
+    position: static;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(14px, 2vh, 20px);
+    max-height: none;
+    overflow: visible;
+    padding-right: 0;
+  }
+
+  .explore__legend {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .explore {
+    padding-block: clamp(92px, 12svh, 120px) clamp(36px, 6vh, 64px);
+  }
+
+  .explore__head {
+    align-items: stretch;
+    margin-bottom: 18px;
+  }
+
+  .explore__intro {
+    max-width: none;
+  }
+}

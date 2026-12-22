@@ -1,0 +1,234 @@
+/* Unified search — the seven-facet bar shared by Explore and Search. */
+
+.usearch {
+  position: relative;
+  width: 100%;
+  max-width: 30rem;
+}
+
+.usearch--large {
+  max-width: none;
+}
+
+.usearch__field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.usearch__icon {
+  position: absolute;
+  left: 13px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: var(--ink-soft);
+  pointer-events: none;
+}
+
+.usearch__icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.usearch__input {
+  width: 100%;
+  padding: 0.68rem 2.4rem 0.68rem 2.5rem;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background: rgba(251, 247, 238, 0.88);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  transition:
+    border-color var(--duration-base) var(--ease-out),
+    background-color var(--duration-base) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-out);
+}
+
+.usearch--large .usearch__input {
+  padding: 0.92rem 2.8rem 0.92rem 2.9rem;
+  font-size: var(--text-md);
+}
+
+.usearch--large .usearch__icon {
+  left: 16px;
+  width: 20px;
+  height: 20px;
+}
+
+.usearch--large .usearch__icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.usearch__input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.usearch__input::placeholder {
+  color: var(--ink-faint);
+}
+
+.usearch__input:hover {
+  border-color: var(--ink-rule);
+}
+
+.usearch__input:focus {
+  outline: none;
+  border-color: var(--earth);
+  background: #fffdf7;
+  box-shadow: 0 0 0 3px rgba(255, 196, 116, 0.3);
+}
+
+.usearch__clear {
+  position: absolute;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition:
+    color var(--duration-base) var(--ease-out),
+    background-color var(--duration-base) var(--ease-out);
+}
+
+.usearch__clear:hover {
+  color: var(--ink);
+  background: var(--paper-deep);
+}
+
+.usearch__clear svg {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+
+/* ---- Results ---- */
+
+.usearch__results {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 600;
+  max-height: min(30rem, 62vh);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background: rgba(252, 249, 241, 0.985);
+  box-shadow: var(--shadow-lg);
+  animation: ink-in 160ms ease both;
+}
+
+.usearch__group + .usearch__group {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--hairline);
+}
+
+.usearch__group-label {
+  margin: 0 0 2px;
+  padding: 4px 10px 2px;
+  font-family: var(--font);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.usearch__list {
+  display: grid;
+  gap: 1px;
+}
+
+.usearch__hit {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.usearch__hit:hover,
+.usearch__hit[data-active='true'] {
+  background: rgba(154, 106, 62, 0.11);
+}
+
+.usearch__glyph {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  color: var(--ink-soft);
+}
+
+.usearch__text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.usearch__label {
+  font-family: var(--display);
+  font-size: 15.5px;
+  line-height: 1.22;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.usearch__mark {
+  background: rgba(255, 196, 116, 0.42);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.usearch__context {
+  font-size: 10.5px;
+  letter-spacing: var(--track-nav);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.usearch__empty {
+  margin: 0;
+  padding: 12px 12px 14px;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+@media (max-width: 560px) {
+  .usearch {
+    max-width: none;
+  }
+
+  .usearch__results {
+    max-height: 58vh;
+  }
+
+  .usearch__label {
+    font-size: 14px;
+  }
+}

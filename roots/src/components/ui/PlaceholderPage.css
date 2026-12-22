@@ -1,0 +1,78 @@
+/* Placeholder routes, dressed as a sketchbook page: a copy column with a
+   botanical specimen pinned beside it (the reference's .about layout). */
+
+.placeholder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: clamp(28px, 5vw, 64px);
+  align-items: center;
+  padding-block: clamp(140px, 19svh, 190px) clamp(64px, 10vh, 110px);
+}
+
+.placeholder__copy {
+  max-width: 54ch;
+}
+
+.placeholder__label {
+  margin-bottom: 18px;
+}
+
+.placeholder__title {
+  font-family: var(--display);
+  font-size: var(--text-2xl);
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.placeholder__description {
+  margin-top: clamp(18px, 2.6vh, 26px);
+  max-width: 50ch;
+  font-size: var(--text-lg);
+  font-weight: 300;
+  line-height: 1.74;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+.placeholder__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: clamp(26px, 4vh, 40px);
+}
+
+.placeholder__specimen {
+  width: clamp(150px, 22vw, 260px);
+  opacity: 0.7;
+  justify-self: center;
+  pointer-events: none;
+  user-select: none;
+}
+
+@media (max-width: 760px) {
+  .placeholder {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    padding-block: clamp(120px, 17svh, 160px) clamp(48px, 8vh, 80px);
+  }
+
+  .placeholder__specimen {
+    width: 150px;
+    order: -1;
+    justify-self: start;
+  }
+}
+
+@media (max-width: 640px) {
+  .placeholder__actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .placeholder__actions .btn {
+    width: 100%;
+  }
+}

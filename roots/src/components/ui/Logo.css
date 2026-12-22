@@ -1,0 +1,73 @@
+/* ROOTS wordmark — the reference sets the name in Instrument Serif at
+   clamp(24px,2.4vw,30px); the mark is redrawn as a fine ink specimen sprig. */
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.62rem;
+  font-family: var(--display);
+  font-weight: 400;
+  line-height: 1;
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.logo__mark {
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  flex: 0 0 auto;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 50%;
+  color: var(--botanical);
+  transition:
+    transform var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out);
+}
+
+.logo__mark svg {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.logo__wordmark {
+  font-size: clamp(24px, 2.4vw, 30px);
+  letter-spacing: 0.14em;
+  text-indent: 0.14em;
+}
+
+.logo:hover .logo__mark {
+  transform: translateY(-1px) rotate(-4deg);
+  border-color: var(--botanical);
+}
+
+/* On the dark colophon band (footer) the mark inverts to light ink. */
+.logo--light {
+  color: var(--paper);
+}
+
+.logo--light .logo__mark {
+  border-color: rgba(236, 231, 220, 0.32);
+  color: #cfd8c8;
+}
+
+.logo--light:hover .logo__mark {
+  border-color: rgba(236, 231, 220, 0.6);
+}
+
+@media (max-width: 640px) {
+  .logo__wordmark {
+    font-size: 20px;
+  }
+
+  .logo__mark {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  .logo__mark svg {
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+}

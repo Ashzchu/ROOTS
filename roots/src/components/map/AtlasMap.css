@@ -1,0 +1,532 @@
+/* ROOTS atlas — an antique illustrated world map.
+   Parchment ground, ink coastlines, muted pigment fills, serif labels.
+   Nothing here is a modern map style: no basemap tiles, no sat imagery. */
+
+.atlas {
+  position: relative;
+  width: 100%;
+}
+
+.atlas__canvas {
+  position: relative;
+  width: 100%;
+  height: clamp(480px, 68svh, 760px);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background: var(--paper-deep);
+  overflow: hidden;
+  /* Double plate mark, as on the sketchbook plates. */
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 253, 247, 0.5),
+    var(--shadow-md);
+  /* Leaflet needs a stacking context we control. */
+  z-index: 0;
+}
+
+.atlas__canvas::after {
+  /* Paper grain over the map, so the whole thing reads as printed on stock. */
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 500;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(
+      115deg,
+      rgba(43, 39, 33, 0.022) 0px,
+      rgba(43, 39, 33, 0.022) 1px,
+      transparent 1px,
+      transparent 7px
+    ),
+    radial-gradient(120% 90% at 50% 0%, rgba(255, 250, 238, 0.22), transparent 60%);
+  mix-blend-mode: multiply;
+}
+
+/* Inner ink border, drawn over the map like a plate frame. */
+.atlas__frame {
+  position: absolute;
+  inset: 9px;
+  z-index: 501;
+  pointer-events: none;
+  border: 1px solid rgba(43, 39, 33, 0.24);
+}
+
+.atlas__frame::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1px solid rgba(43, 39, 33, 0.1);
+}
+
+/* ---- Leaflet surface overrides ---- */
+
+.atlas .leaflet-container {
+  background: transparent;
+  font-family: var(--font);
+  cursor: grab;
+}
+
+.atlas .leaflet-container:active {
+  cursor: grabbing;
+}
+
+.atlas .leaflet-control-attribution {
+  background: rgba(251, 247, 238, 0.86);
+  color: var(--ink-faint);
+  font-family: var(--font);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-top-left-radius: var(--radius-sm);
+  border-top-right-radius: var(--radius-sm);
+  border: 1px solid var(--hairline);
+  border-bottom: 0;
+  border-right: 0;
+  margin: 0;
+}
+
+.atlas .leaflet-control-attribution a {
+  color: var(--earth-deep);
+}
+
+/* The stock Leaflet flag clashes with the sketchbook identity. */
+.atlas .leaflet-control-attribution a[href*='leafletjs'] {
+  display: none;
+}
+
+.atlas .leaflet-control-attribution a[href*='leafletjs'] + span {
+  display: none;
+}
+
+.atlas .leaflet-bar {
+  border: 0;
+  box-shadow: none;
+}
+
+.atlas .leaflet-popup-content-wrapper {
+  border-radius: var(--radius-sm);
+}
+
+/* ---- Zoom + reset controls (custom, on-theme) ---- */
+
+.atlas__controls {
+  position: absolute;
+  right: 22px;
+  bottom: 22px;
+  z-index: 520;
+  display: grid;
+  gap: 6px;
+}
+
+.atlas__control {
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  padding: 0;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background: rgba(251, 247, 238, 0.92);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out),
+    color var(--duration-base) var(--ease-out);
+}
+
+.atlas__control:hover {
+  background: #fffdf7;
+  border-color: var(--earth);
+  color: var(--earth-deep);
+}
+
+.atlas__control:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.atlas__control svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.atlas__control + .atlas__control {
+  margin-top: 0;
+}
+
+/* ---- Breadcrumb: world → country → state → district → village ---- */
+
+.atlas__path {
+  position: absolute;
+  left: 22px;
+  bottom: 40px;
+  z-index: 520;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem;
+  max-width: calc(100% - 96px);
+  padding: 5px 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background: rgba(251, 247, 238, 0.94);
+  font-size: 11px;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.atlas__crumb {
+  padding: 1px 3px;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: var(--earth-deep);
+  cursor: pointer;
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--duration-base) var(--ease-out);
+}
+
+.atlas__crumb:hover {
+  border-bottom-color: var(--earth-deep);
+}
+
+.atlas__crumb--current {
+  color: var(--ink);
+  cursor: default;
+}
+
+.atlas__crumb--current:hover {
+  border-bottom-color: transparent;
+}
+
+.atlas__crumb-sep {
+  color: var(--ink-rule);
+}
+
+@media (max-width: 640px) {
+  .atlas__canvas {
+    height: clamp(420px, 62svh, 560px);
+  }
+
+  .atlas__controls {
+    right: 14px;
+    bottom: 14px;
+  }
+
+  .atlas__path {
+    left: 14px;
+    bottom: 34px;
+    max-width: calc(100% - 70px);
+    font-size: 10px;
+  }
+
+  .atlas__control {
+    width: 2.2rem;
+    height: 2.2rem;
+  }
+}
+
+/* ==================================================================== */
+/* Pins                                                                  */
+/* ==================================================================== */
+
+.atlas-pin {
+  background: transparent;
+  border: 0;
+}
+
+.atlas-pin__art {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 2px 3px rgba(58, 44, 26, 0.34));
+  transition: transform var(--duration-base) var(--ease-out);
+  transform-origin: 50% 50%;
+}
+
+.atlas-pin__halo {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(255, 214, 150, 0.5) 0%,
+    rgba(255, 196, 116, 0) 70%
+  );
+  opacity: 0;
+  transition: opacity var(--duration-base) var(--ease-out);
+}
+
+.atlas-pin--interactive:hover .atlas-pin__art {
+  transform: scale(1.18);
+}
+
+.atlas-pin--interactive:hover .atlas-pin__halo {
+  opacity: 1;
+}
+
+.atlas-pin--selected .atlas-pin__art {
+  transform: scale(1.28);
+}
+
+.atlas-pin--selected .atlas-pin__halo {
+  opacity: 1;
+  inset: -10px;
+}
+
+/* Search highlight: a breathing ink ring around the pin. */
+.atlas-pin--highlight .atlas-pin__halo {
+  opacity: 1;
+  inset: -12px;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(255, 196, 116, 0.62) 0%,
+    rgba(255, 196, 116, 0) 72%
+  );
+  animation: pin-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes pin-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.18);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atlas-pin--highlight .atlas-pin__halo {
+    animation: none;
+  }
+}
+
+/* ==================================================================== */
+/* Tooltip: village + story title                                        */
+/* ==================================================================== */
+
+.atlas-tip {
+  padding: 7px 11px 8px;
+  border: 1px solid rgba(43, 39, 33, 0.3);
+  border-radius: var(--radius-sm);
+  background: rgba(251, 247, 238, 0.97);
+  box-shadow: 0 8px 22px -12px rgba(58, 44, 26, 0.6);
+  color: var(--ink);
+  font-family: var(--font);
+  white-space: nowrap;
+}
+
+.atlas-tip::before {
+  display: none;
+}
+
+.atlas-tip__village {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 10px;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--earth-deep);
+}
+
+.atlas-tip__title {
+  display: block;
+  font-family: var(--display);
+  font-size: 14px;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.atlas__status {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 510;
+  transform: translate(-50%, -50%);
+  padding: 8px 16px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background: rgba(251, 247, 238, 0.95);
+  font-size: var(--text-sm);
+  letter-spacing: var(--track-nav);
+  color: var(--ink-soft);
+}
+
+.atlas__status--error {
+  border-color: rgba(164, 64, 47, 0.4);
+  color: #7d2d20;
+}
+
+/* ==================================================================== */
+/* Place labels — appear as you zoom in                                 */
+/* ==================================================================== */
+
+/* Icons are zero-size anchors; the text centres itself on the anchor. */
+.atlas-label {
+  background: transparent;
+  border: 0;
+  width: 0 !important;
+  height: 0 !important;
+  overflow: visible;
+}
+
+.atlas-label span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  pointer-events: none;
+  color: rgba(58, 50, 38, 0.62);
+  /* A paper halo keeps type legible over coastlines and fills. */
+  text-shadow:
+    0 0 3px rgba(246, 240, 227, 0.95),
+    0 0 7px rgba(246, 240, 227, 0.85);
+}
+
+.atlas-label--country span {
+  font-family: var(--display);
+  font-style: italic;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: rgba(58, 50, 38, 0.7);
+}
+
+.atlas-label--state span {
+  font-family: var(--font);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(90, 68, 44, 0.72);
+}
+
+/* ==================================================================== */
+/* District markers — the level between state and village                */
+/* ==================================================================== */
+
+.atlas-district {
+  background: transparent;
+  border: 0;
+  width: 0 !important;
+  height: 0 !important;
+  overflow: visible;
+  cursor: pointer;
+}
+
+/* The district name is the click target, offset below its pin so the two
+   never sit on top of one another. */
+.atlas-district__name {
+  position: absolute;
+  left: 0;
+  top: 20px;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border: 1px solid rgba(43, 39, 33, 0.2);
+  border-radius: var(--radius-pill);
+  background: rgba(252, 249, 241, 0.94);
+  white-space: nowrap;
+  font-family: var(--font);
+  font-size: 9.5px;
+  line-height: 1.5;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(74, 58, 38, 0.9);
+  box-shadow: 0 4px 10px -8px rgba(58, 44, 26, 0.7);
+  pointer-events: auto;
+  cursor: pointer;
+  appearance: none;
+  transition:
+    color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out),
+    background-color var(--duration-base) var(--ease-out);
+}
+
+.atlas-district__name:hover,
+.atlas-district__name:focus-visible,
+.atlas-district--active .atlas-district__name {
+  color: #fffaf0;
+  background: var(--earth-deep);
+  border-color: var(--earth-deep);
+  outline: none;
+}
+
+/* ==================================================================== */
+/* Village names on pins once the view is close enough                   */
+/* ==================================================================== */
+
+.atlas-pin--labelled .atlas-pin__art::after {
+  content: attr(data-name);
+}
+
+.atlas-pin--labelled .atlas-pin__village {
+  opacity: 1;
+}
+
+.atlas-pin__village {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 4px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-family: var(--font);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(58, 50, 38, 0.78);
+  text-shadow:
+    0 0 3px rgba(246, 240, 227, 0.95),
+    0 0 6px rgba(246, 240, 227, 0.85);
+  opacity: 0;
+  transition: opacity var(--duration-base) var(--ease-out);
+  pointer-events: none;
+}
+
+/* Place-name tooltip (countries and states): type only, no card. */
+.atlas-tip--place {
+  padding: 3px 8px;
+  border: 1px solid rgba(43, 39, 33, 0.24);
+  background: rgba(252, 249, 241, 0.96);
+  font-family: var(--display);
+  font-style: italic;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+
+/* ==================================================================== */
+/* Panel open: yield the overlay furniture on small screens               */
+/* ==================================================================== */
+
+.atlas--panel-open .atlas__path,
+.atlas--panel-open .atlas__controls {
+  transition: opacity var(--duration-base) var(--ease-out);
+}
+
+@media (max-width: 720px) {
+  /* The panel docks to the bottom edge here, so the bottom furniture steps
+     aside — the panel carries its own close button. */
+  .atlas--panel-open .atlas__path,
+  .atlas--panel-open .atlas__controls {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+
+/* Smallest marker tier (world view on a narrow screen): tighten the label. */
+.atlas-pin--interactive .atlas-pin__village {
+  top: calc(100% + 3px);
+}

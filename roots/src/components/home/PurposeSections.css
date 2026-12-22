@@ -1,0 +1,230 @@
+/* The three pillars — Discover / Preserve / Understand.
+
+   Each is a two-column spread: an editorial copy column beside a framed
+   specimen plate. Alternate sides so the page reads like a sketchbook turning
+   from recto to verso. */
+
+.pillars {
+  display: grid;
+  gap: clamp(56px, 9vh, 108px);
+  padding-block: clamp(8px, 2vh, 20px) clamp(16px, 3vh, 36px);
+}
+
+.pillar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.92fr);
+  gap: clamp(28px, 5vw, 68px);
+  align-items: center;
+}
+
+/* Verso: plate on the left, copy on the right. */
+.pillar[data-flip='true'] .pillar__copy {
+  order: 2;
+}
+
+.pillar[data-flip='true'] .pillar__plate {
+  order: 1;
+}
+
+/* ---- Copy column ---- */
+
+.pillar__copy {
+  max-width: 46ch;
+}
+
+.pillar__label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+  margin-bottom: 14px;
+}
+
+.pillar__index {
+  font-family: var(--display);
+  font-size: var(--text-xl);
+  line-height: 1;
+  color: var(--earth-deep);
+}
+
+.pillar__label .section-label {
+  margin: 0;
+}
+
+.pillar__title {
+  font-family: var(--display);
+  font-size: clamp(1.7rem, 3.2vw, 2.5rem);
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.pillar__body {
+  margin-top: clamp(14px, 2vh, 20px);
+  font-size: var(--text-md);
+  font-weight: 300;
+  line-height: 1.72;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+/* Hairline index of what the section covers. */
+.pillar__points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.6rem;
+  margin-top: clamp(16px, 2.4vh, 24px);
+  border-top: 1px solid var(--hairline);
+  padding-top: 14px;
+}
+
+.pillar__point {
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+/* The separator travels with its item, so it is never stranded at the start
+   of a wrapped line. */
+.pillar__point {
+  white-space: nowrap;
+}
+
+.pillar__sep {
+  margin-right: 0.55rem;
+  color: var(--ink-rule);
+}
+
+.pillar__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: clamp(18px, 2.6vh, 26px);
+  font-size: var(--text-sm);
+  letter-spacing: var(--track-nav);
+  color: var(--earth-deep);
+  border-bottom: 1px solid var(--hairline-strong);
+  padding-bottom: 3px;
+  transition:
+    color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out);
+}
+
+.pillar__cta:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.pillar__cta svg {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--duration-base) var(--ease-out);
+}
+
+.pillar__cta:hover svg {
+  transform: translateX(3px);
+}
+
+/* ---- Plate column ---- */
+
+.pillar__plate {
+  position: relative;
+  margin: 0;
+  padding: clamp(12px, 1.8vw, 20px);
+  background:
+    linear-gradient(180deg, rgba(255, 253, 247, 0.72), rgba(246, 242, 232, 0.5)),
+    var(--paper-lift);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  transition:
+    transform var(--duration-base) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-out);
+}
+
+/* Fine plate mark inside the frame, as on InkPlate. */
+.pillar__plate::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+
+/* Contact shadow pooled beneath, following the reference's .sb-cast. */
+.pillar__plate::after {
+  content: '';
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: -14px;
+  height: 28px;
+  z-index: -1;
+  background: radial-gradient(
+    50% 60% at 50% 40%,
+    rgba(58, 44, 26, 0.3) 0%,
+    rgba(58, 44, 26, 0) 78%
+  );
+  filter: blur(11px);
+  pointer-events: none;
+}
+
+.pillar__plate:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lg);
+}
+
+/* Art window: tinted to the plates' own paper (#ebd8b6) so the sheet
+   dissolves into the frame rather than floating as a rectangle inside it. */
+.pillar__art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border: 1px solid rgba(43, 39, 33, 0.08);
+  border-radius: 2px;
+  background:
+    radial-gradient(130% 100% at 50% 0%, rgba(255, 250, 238, 0.55), transparent 72%),
+    #ebd8b6;
+  box-shadow: inset 0 0 42px rgba(122, 82, 48, 0.16);
+}
+
+.pillar__art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+
+/* ---- Responsive ---- */
+
+@media (max-width: 860px) {
+  .pillar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(22px, 3.4vw, 34px);
+  }
+
+  /* On one column the plate always leads, so the page keeps its rhythm. */
+  .pillar[data-flip='true'] .pillar__copy,
+  .pillar[data-flip='true'] .pillar__plate {
+    order: 0;
+  }
+
+  .pillar__plate {
+    max-width: 420px;
+  }
+
+  .pillar__copy {
+    max-width: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .pillar__art {
+    aspect-ratio: 1 / 1;
+  }
+}

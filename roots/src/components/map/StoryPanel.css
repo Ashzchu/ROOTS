@@ -1,0 +1,200 @@
+/* In-page information panel for a selected pin. */
+
+.story-panel {
+  position: absolute;
+  top: 22px;
+  right: 22px;
+  z-index: 540;
+  width: min(330px, calc(100% - 44px));
+  max-height: calc(100% - 44px);
+  overflow-y: auto;
+  padding: clamp(18px, 2.2vw, 24px) clamp(18px, 2.2vw, 24px) clamp(18px, 2.2vw, 22px);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background:
+    linear-gradient(180deg, rgba(255, 253, 247, 0.93), rgba(248, 244, 234, 0.9)),
+    var(--paper-lift);
+  box-shadow: var(--shadow-lg);
+  animation: panel-in 260ms var(--ease-out) both;
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story-panel {
+    animation: none;
+  }
+}
+
+/* Inner plate mark. */
+.story-panel::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+
+.story-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: 12px;
+}
+
+.story-panel__category {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font);
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--earth-deep);
+}
+
+.story-panel__glyph {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+}
+
+.story-panel__close {
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition:
+    color var(--duration-base) var(--ease-out),
+    background-color var(--duration-base) var(--ease-out);
+}
+
+.story-panel__close:hover {
+  color: var(--ink);
+  background: var(--paper-deep);
+}
+
+.story-panel__close svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.story-panel__title {
+  font-family: var(--display);
+  font-size: clamp(1.25rem, 2vw, 1.55rem);
+  font-weight: 400;
+  line-height: 1.18;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.story-panel__place {
+  margin-top: 8px;
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.story-panel__summary {
+  margin-top: 14px;
+  font-size: var(--text-base);
+  font-weight: 300;
+  line-height: 1.7;
+  color: var(--ink-soft);
+}
+
+.story-panel__meta {
+  display: grid;
+  gap: 0;
+  margin: 16px 0 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.story-panel__meta > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-block: 8px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.story-panel__meta dt {
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.story-panel__meta dd {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink);
+  text-align: right;
+}
+
+.story-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: 18px;
+}
+
+.story-panel__link {
+  font-size: var(--text-sm);
+  letter-spacing: var(--track-nav);
+  color: var(--earth-deep);
+  border-bottom: 1px solid var(--hairline-strong);
+  padding-bottom: 2px;
+  transition:
+    color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out);
+}
+
+.story-panel__link:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+/* On narrow screens the panel docks to the bottom edge. */
+@media (max-width: 720px) {
+  .story-panel {
+    top: auto;
+    right: 10px;
+    left: 10px;
+    bottom: 10px;
+    width: auto;
+    max-height: 58%;
+    animation-name: panel-in-mobile;
+  }
+
+  @keyframes panel-in-mobile {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}

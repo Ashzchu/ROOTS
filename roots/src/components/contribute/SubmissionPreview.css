@@ -1,0 +1,141 @@
+/* The preservation panel beside the contribution form. */
+
+.submission-preview {
+  position: sticky;
+  top: calc(var(--nav-height) + 18px);
+  padding: 22px 22px 20px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background:
+    linear-gradient(180deg, rgba(255, 253, 247, 0.8), rgba(246, 242, 232, 0.55)),
+    var(--paper-lift);
+  box-shadow: var(--shadow-md);
+}
+
+/* Plate mark, as on the other ROOTS plates. */
+.submission-preview::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 1px solid var(--hairline);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.submission-preview > * {
+  position: relative;
+}
+
+.submission-preview__title {
+  margin-top: 8px;
+  font-family: var(--display);
+  font-size: clamp(1.4rem, 2vw, 1.75rem);
+  font-weight: 400;
+  line-height: 1.12;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+/* The stamp is the point: received, not endorsed. */
+.submission-preview__stamp {
+  display: inline-block;
+  margin-top: 14px;
+  padding: 5px 10px;
+  border: 1.5px solid var(--earth-deep);
+  border-radius: 2px;
+  color: var(--earth-deep);
+  font-size: 10.5px;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  transform: rotate(-1.2deg);
+  background: rgba(154, 106, 62, 0.08);
+}
+
+.submission-preview__head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline);
+}
+
+.submission-preview__glyph {
+  display: inline-flex;
+}
+
+.submission-preview__category {
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.submission-preview__story-title {
+  margin-top: 8px;
+  font-family: var(--display);
+  font-size: clamp(1.3rem, 1.8vw, 1.6rem);
+  line-height: 1.15;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.submission-preview__story-title em {
+  color: var(--ink-faint);
+}
+
+.submission-preview__excerpt {
+  margin-top: 10px;
+  font-size: var(--text-sm);
+  font-weight: 300;
+  line-height: 1.68;
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+  text-wrap: pretty;
+}
+
+.submission-preview__excerpt--empty {
+  font-style: italic;
+  color: var(--ink-faint);
+}
+
+.submission-preview__meta {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline);
+}
+
+.submission-preview__meta dt {
+  font-size: 9.5px;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  overflow-wrap: anywhere;
+}
+
+.submission-preview__meta dd {
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.submission-preview__note {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+  font-size: var(--text-sm);
+  font-weight: 300;
+  font-style: italic;
+  line-height: 1.65;
+  color: var(--earth-deep);
+}
+
+@media (max-width: 960px) {
+  .submission-preview {
+    position: static;
+  }
+}

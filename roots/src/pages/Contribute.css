@@ -1,0 +1,104 @@
+/* /contribute — page head above the submission form. */
+
+.contribute {
+  padding-block: clamp(96px, 12svh, 140px) clamp(56px, 9svh, 104px);
+}
+
+.contribute__head {
+  max-width: 68ch;
+  margin-bottom: clamp(30px, 4.5vh, 48px);
+}
+
+.contribute__title {
+  margin-top: 10px;
+  font-family: var(--display);
+  font-size: clamp(2.1rem, 4.2vw, 3.2rem);
+  font-weight: 400;
+  line-height: 1.06;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.contribute__title em {
+  font-style: italic;
+  color: var(--earth-deep);
+}
+
+.contribute__lede {
+  margin-top: 16px;
+  font-size: var(--text-md);
+  font-weight: 300;
+  line-height: 1.72;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+.contribute__principles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  margin-top: clamp(24px, 3.4vh, 36px);
+  border-block: 1px solid var(--hairline);
+}
+
+.contribute__principles li {
+  padding: 16px 18px 16px 0;
+  font-size: var(--text-sm);
+  font-weight: 300;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.contribute__principles li + li {
+  border-left: 1px solid var(--hairline);
+  padding-left: 18px;
+}
+
+.contribute__principles strong {
+  display: block;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: var(--text-lg);
+  line-height: 1.2;
+  color: var(--ink);
+  margin-bottom: 5px;
+}
+
+.contribute__crosslink {
+  margin-top: 18px;
+  font-size: var(--text-sm);
+  font-style: italic;
+  color: var(--ink-faint);
+}
+
+.contribute__crosslink a {
+  color: var(--earth-deep);
+  border-bottom: 1px solid var(--hairline-strong);
+  padding-bottom: 1px;
+}
+
+.contribute__crosslink a:hover {
+  color: var(--ink);
+  border-color: var(--earth-deep);
+}
+
+@media (max-width: 760px) {
+  .contribute__principles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .contribute__principles li {
+    padding: 14px 0;
+  }
+
+  .contribute__principles li + li {
+    border-left: 0;
+    border-top: 1px solid var(--hairline);
+    padding-left: 0;
+  }
+
+  .contribute__principles li + li {
+    padding-top: 14px;
+  }
+}

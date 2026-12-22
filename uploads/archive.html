@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Archive · ROOTS</title>
+  <link rel="icon" href="/assets/mark.svg">
+  <link rel="stylesheet" href="/styles.css">
+  
+  <link rel="stylesheet" href="/site.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body data-page="archive">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header"></header>
+  <div id="connection" role="status" hidden></div>
+  <main id="main-content" class="container ">
+    <div class="heading"><div><div class="eyebrow">Collection</div><h1>Cultural archive</h1></div><a class="btn btn-primary" href="/workspace#contribute">＋ Share a story</a></div>
+    <form id="filters">
+      <div class="search-line"><input type="search" name="q" placeholder="Search stories by words or meaning" maxlength="120" aria-label="Search stories"><button class="btn btn-primary">Search</button></div>
+      <div class="filters"><label>Country<select name="country"></select></label><label>State<select name="state"></select></label><label>District<select name="district"></select></label><label>Place<select name="placeId"></select></label><label>Category<select name="category"></select></label><label>Language<select name="language"></select></label><button type="reset" class="text-btn">Reset</button></div>
+    </form>
+    <div class="archive-status"><span id="count" aria-live="polite">Loading stories…</span><span class="section-sub">Open a story to read its accounts</span></div>
+    <div class="card-grid" id="archive-grid"></div><div class="actions center" id="pages"></div>
+  </main>
+  <footer class="site-footer"><a href="/">ROOTS</a><span id="dataset"></span><a href="/docs">API docs ↗</a></footer>
+  <div id="notice" role="status" hidden></div>
+</body>
+</html>

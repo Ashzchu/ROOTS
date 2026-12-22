@@ -1,0 +1,182 @@
+/* Hero — modelled on the reference's .hero: a full-height centred column over
+   the painted wash, botanical specimens in the lower corners, breathing cue. */
+
+.hero {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  justify-content: center;
+  min-height: 100svh;
+  overflow-anchor: none;
+  padding: clamp(120px, 15svh, 170px) var(--page-pad) clamp(84px, 11svh, 128px);
+  text-align: center;
+}
+
+/* ---- Botanical corner specimens (reference: .botany) ---- */
+
+.hero__botany {
+  position: absolute;
+  bottom: 0;
+  width: clamp(120px, 15vw, 250px);
+  opacity: 0.5;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+}
+
+.hero__botany--left {
+  left: clamp(-40px, -1vw, 0px);
+  bottom: 2%;
+}
+
+.hero__botany--right {
+  right: clamp(-30px, 0vw, 10px);
+  bottom: -2%;
+  width: clamp(100px, 12vw, 200px);
+}
+
+@media (max-width: 900px) {
+  .hero__botany {
+    display: none;
+  }
+}
+
+/* ---- Kicker (reference: .hero-kicker) ---- */
+
+.hero__kicker {
+  position: relative;
+  z-index: 2;
+  margin: 0 0 clamp(22px, 3.4vh, 40px);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+/* ---- Headline ---- */
+
+.hero__heading {
+  position: relative;
+  z-index: 2;
+  max-width: 18ch;
+  font-family: var(--display);
+  font-size: var(--text-hero);
+  font-weight: 400;
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  color: var(--ink);
+  animation-delay: 80ms;
+}
+
+/* The second line turns in italic serif, the way a plate title is engraved. */
+.hero__heading em {
+  font-style: italic;
+  color: var(--earth-deep);
+}
+
+/* ---- Description ---- */
+
+.hero__description {
+  position: relative;
+  z-index: 2;
+  max-width: 52ch;
+  margin: clamp(22px, 3vh, 34px) 0 0;
+  font-family: var(--font);
+  font-size: var(--text-lg);
+  font-weight: 300;
+  line-height: var(--leading-normal);
+  letter-spacing: 0.005em;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+  animation-delay: 160ms;
+}
+
+/* ---- Actions ---- */
+
+.hero__actions {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-4);
+  margin-top: clamp(30px, 4.4vh, 46px);
+  animation-delay: 240ms;
+}
+
+.hero__rule {
+  position: relative;
+  z-index: 2;
+  margin-top: clamp(24px, 4vh, 46px);
+  margin-bottom: 0;
+}
+
+/* ---- Scroll cue (reference: .hero-down + cue-breathe) ---- */
+
+.hero__down {
+  position: absolute;
+  bottom: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  border: 0;
+  padding: 10px 14px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  animation: cue-breathe 2.6s ease-in-out infinite;
+}
+
+.hero__down:hover {
+  animation: none;
+  opacity: 1;
+}
+
+@keyframes cue-breathe {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+/* ---- Small screens ---- */
+
+@media (max-width: 640px) {
+  .hero {
+    padding-inline: 20px;
+  }
+
+  .hero__kicker {
+    font-size: 10.5px;
+    letter-spacing: 0.16em;
+  }
+
+  .hero__description {
+    font-size: 16px;
+  }
+
+  .hero__actions {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .hero__actions .btn {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero__down {
+    animation: none;
+    opacity: 0.5;
+  }
+}

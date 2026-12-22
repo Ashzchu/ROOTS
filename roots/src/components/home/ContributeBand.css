@@ -1,0 +1,136 @@
+/* Closing invitation — a dark colophon band, the page's only deep-ink surface,
+   with a botanical specimen in the corner for continuity with the hero. */
+
+.band {
+  position: relative;
+  overflow: hidden;
+  margin-top: clamp(40px, 7vh, 84px);
+  padding-block: clamp(56px, 9vh, 104px);
+  background:
+    radial-gradient(120% 90% at 12% 0%, rgba(154, 106, 62, 0.34) 0%, transparent 56%),
+    radial-gradient(110% 100% at 92% 12%, rgba(74, 106, 82, 0.36) 0%, transparent 58%),
+    linear-gradient(165deg, #2b2721 0%, #241f1a 60%, #1e1a15 100%);
+  color: var(--paper);
+}
+
+/* Woven paper tooth so the band isn't a flat field. */
+.band::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    115deg,
+    rgba(236, 231, 220, 0.05) 0px,
+    rgba(236, 231, 220, 0.05) 1px,
+    transparent 1px,
+    transparent 9px
+  );
+  pointer-events: none;
+}
+
+/* Screen blend lets the watercolour washes catch light on the dark band,
+   the way a pressed specimen reads against ink-coloured paper. */
+.band__specimen {
+  position: absolute;
+  right: clamp(-30px, -1vw, 12px);
+  bottom: -6%;
+  width: clamp(110px, 15vw, 220px);
+  opacity: 0.42;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  user-select: none;
+  transform: rotate(-3deg);
+}
+
+.band__inner {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.band__label {
+  margin: 0 0 clamp(18px, 2.6vh, 28px);
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: rgba(236, 231, 220, 0.62);
+}
+
+.band__heading {
+  max-width: 22ch;
+  font-family: var(--display);
+  font-size: clamp(1.9rem, 4.4vw, 3.25rem);
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  color: var(--paper);
+  text-wrap: balance;
+}
+
+.band__heading em {
+  font-style: italic;
+  color: #dcb27f;
+}
+
+.band__body {
+  max-width: 48ch;
+  margin-top: clamp(18px, 2.6vh, 26px);
+  font-size: var(--text-md);
+  font-weight: 300;
+  line-height: 1.7;
+  color: rgba(236, 231, 220, 0.72);
+  text-wrap: pretty;
+}
+
+.band__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-4);
+  margin-top: clamp(28px, 4vh, 40px);
+}
+
+/* Overrides that keep the shared Button legible on the dark band. */
+.band .btn--primary {
+  background: var(--paper);
+  border-color: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 14px 34px -20px rgba(0, 0, 0, 0.9);
+}
+
+.band .btn--primary:hover {
+  background: #ffffff;
+  border-color: #ffffff;
+}
+
+.band .btn--secondary {
+  background: transparent;
+  border-color: rgba(236, 231, 220, 0.42);
+  color: var(--paper);
+}
+
+.band .btn--secondary:hover {
+  background: rgba(236, 231, 220, 0.12);
+  border-color: rgba(236, 231, 220, 0.8);
+  color: #ffffff;
+}
+
+@media (max-width: 900px) {
+  .band__specimen {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .band__actions {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .band__actions .btn {
+    width: 100%;
+  }
+}

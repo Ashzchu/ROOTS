@@ -1,0 +1,507 @@
+/* Authentication page: a hanging lamp over a centred card, on the same
+   parchment ground as the rest of ROOTS. */
+
+.auth {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  min-height: 100svh;
+  padding: clamp(96px, 12svh, 140px) var(--page-pad) clamp(48px, 8svh, 96px);
+  overflow: hidden;
+}
+
+/* Botanical specimens pinned in the corners, as on the homepage hero. */
+.auth__specimen {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+}
+
+.auth__specimen--left {
+  left: clamp(-50px, -2vw, 0px);
+  bottom: -4%;
+  width: clamp(110px, 14vw, 230px);
+  opacity: 0.42;
+}
+
+.auth__specimen--right {
+  right: clamp(-40px, -1vw, 8px);
+  bottom: -6%;
+  width: clamp(100px, 12vw, 190px);
+  opacity: 0.42;
+}
+
+@media (max-width: 900px) {
+  .auth__specimen {
+    display: none;
+  }
+}
+
+/* ---- Stage: lamp above card ---- */
+
+.auth__stage {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  max-width: 520px;
+}
+
+/* Vertical gap between the lamp's rim and the card — the beam's throw. */
+.auth__card {
+  --auth-lift: 34px;
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  padding: clamp(26px, 3.4vw, 40px) clamp(22px, 3vw, 38px) clamp(24px, 3vw, 34px);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background:
+    linear-gradient(180deg, rgba(255, 253, 247, 0.82), rgba(246, 242, 232, 0.6)),
+    var(--paper-lift);
+  box-shadow: var(--shadow-md);
+  transition:
+    box-shadow 520ms var(--ease-out),
+    border-color 520ms var(--ease-out),
+    background-color 520ms var(--ease-out);
+}
+
+/* Inner plate mark, as on InkPlate, plus the warm wash of light landing on
+   the page when the lamp is lit. */
+.auth__card::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: radial-gradient(
+    72% 46% at 50% 0%,
+    rgba(255, 202, 124, 0.3) 0%,
+    rgba(255, 196, 112, 0.16) 34%,
+    rgba(255, 190, 100, 0.05) 58%,
+    rgba(255, 190, 100, 0) 76%
+  );
+  opacity: 0;
+  transition: opacity 520ms var(--ease-out);
+  pointer-events: none;
+}
+
+.auth__card[data-lamp='true']::before {
+  opacity: 1;
+}
+
+/* Keep content above the light wash. */
+.auth__card > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Pooled contact shadow under the card. */
+.auth__card::after {
+  content: '';
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: -16px;
+  height: 30px;
+  z-index: -1;
+  background: radial-gradient(
+    50% 60% at 50% 40%,
+    rgba(58, 44, 26, 0.32) 0%,
+    rgba(58, 44, 26, 0) 78%
+  );
+  filter: blur(11px);
+  pointer-events: none;
+  transition: opacity 520ms var(--ease-out);
+}
+
+/* When the lamp is lit the card warms, the border catches amber, and the
+   shadow tightens. */
+.auth__card[data-lamp='true'] {
+  border-color: rgba(154, 106, 62, 0.42);
+  box-shadow:
+    0 0 0 1px rgba(255, 196, 116, 0.16),
+    0 18px 46px -26px rgba(58, 44, 26, 0.6),
+    0 0 70px -18px rgba(255, 186, 104, 0.34);
+}
+
+.auth__card[data-lamp='true']::after {
+  opacity: 0.85;
+}
+
+/* ---- Heading ---- */
+
+.auth__label {
+  margin-bottom: 14px;
+}
+
+.auth__title {
+  font-family: var(--display);
+  font-size: clamp(1.85rem, 3.4vw, 2.5rem);
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.auth__title em {
+  font-style: italic;
+  color: var(--earth-deep);
+}
+
+.auth__lede {
+  margin-top: 14px;
+  max-width: 46ch;
+  font-size: var(--text-base);
+  font-weight: 300;
+  line-height: 1.7;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+/* ---- Form ---- */
+
+.auth__form {
+  display: grid;
+  gap: 18px;
+  margin-top: clamp(22px, 3vh, 30px);
+}
+
+/* Fields that only exist in one mode collapse rather than unmount, so the
+   card never jumps height and the mode change can be animated. */
+.auth__fields {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  overflow: hidden;
+  transition:
+    grid-template-rows 420ms var(--ease-out),
+    opacity 300ms var(--ease-out),
+    margin 420ms var(--ease-out);
+  margin-block: -9px;
+}
+
+.auth__fields[data-mode='sign-up'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-block: 0;
+}
+
+.auth__fields > * {
+  min-height: 0;
+}
+
+.field {
+  display: grid;
+  gap: 7px;
+}
+
+.field__label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.field__label {
+  font-family: var(--font);
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.field__aside-link {
+  font-size: var(--text-sm);
+  letter-spacing: var(--track-nav);
+  color: var(--earth-deep);
+  border-bottom: 1px solid var(--hairline-strong);
+  padding-bottom: 1px;
+  transition:
+    color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out);
+}
+
+.field__aside-link:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.field__control {
+  position: relative;
+}
+
+.field__input {
+  width: 100%;
+  padding: 0.72rem 0.85rem;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 253, 247, 0.72);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: var(--text-base);
+  font-weight: 400;
+  line-height: 1.4;
+  transition:
+    border-color var(--duration-base) var(--ease-out),
+    background-color var(--duration-base) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-out);
+}
+
+.field__input::placeholder {
+  color: var(--ink-faint);
+}
+
+.field__input:hover {
+  border-color: var(--ink-rule);
+}
+
+.field__input:focus {
+  outline: none;
+  border-color: var(--earth);
+  background: #fffdf7;
+  box-shadow: 0 0 0 3px rgba(255, 196, 116, 0.32);
+}
+
+.field__input[aria-invalid='true'] {
+  border-color: #a4402f;
+}
+
+.field__input[aria-invalid='true']:focus {
+  box-shadow: 0 0 0 3px rgba(164, 64, 47, 0.2);
+}
+
+.field__input--with-action {
+  padding-right: 2.9rem;
+}
+
+/* Show/hide password */
+.field__action {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition:
+    color var(--duration-base) var(--ease-out),
+    background-color var(--duration-base) var(--ease-out);
+}
+
+.field__action:hover {
+  color: var(--ink);
+  background: var(--paper-deep);
+}
+
+.field__action svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+/* Error text */
+.field__error {
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: #8f3628;
+}
+
+/* ---- Password strength ---- */
+
+.strength {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 2px;
+}
+
+.strength__track {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  flex: 1 1 auto;
+}
+
+.strength__seg {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--hairline);
+  transition: background-color var(--duration-base) var(--ease-out);
+}
+
+.strength__seg[data-filled='true'] {
+  background: var(--botanical);
+}
+
+.strength__label {
+  flex: 0 0 auto;
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-nav);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+/* ---- Checkboxes ---- */
+
+.field--check {
+  gap: 6px;
+}
+
+.check {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.65rem;
+  align-items: start;
+  cursor: pointer;
+}
+
+.check__input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0.18rem 0 0;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 2px;
+  background: rgba(255, 253, 247, 0.8);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out);
+}
+
+.check__input:hover {
+  border-color: var(--earth);
+}
+
+.check__input:checked {
+  background: var(--botanical);
+  border-color: var(--botanical-deep);
+}
+
+/* Hand-drawn tick. */
+.check__input:checked::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: no-repeat center / 0.72rem url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none'%3E%3Cpath d='M2.5 7.6 5.7 10.7 11.5 3.6' stroke='%23f6f2e8' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.check__input {
+  position: relative;
+}
+
+.check__text {
+  font-size: var(--text-sm);
+  font-weight: 300;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+/* ---- Status and notices ---- */
+
+.auth__status {
+  padding: 0.7rem 0.85rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.auth__status--error {
+  border-color: rgba(164, 64, 47, 0.4);
+  background: rgba(164, 64, 47, 0.08);
+  color: #7d2d20;
+}
+
+.auth__status--success {
+  border-color: rgba(74, 106, 82, 0.45);
+  background: var(--botanical-tint);
+  color: var(--botanical-deep);
+}
+
+.auth__notice {
+  padding: 0.75rem 0.9rem;
+  border: 1px dashed var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  background: rgba(154, 106, 62, 0.07);
+  font-size: var(--text-sm);
+  font-weight: 300;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.auth__notice strong {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+/* ---- Submit and mode switch ---- */
+
+.auth__submit {
+  width: 100%;
+  margin-top: 2px;
+}
+
+.auth__submit:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.auth__switch {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--hairline);
+  text-align: center;
+  font-size: var(--text-sm);
+  font-weight: 300;
+  color: var(--ink-soft);
+}
+
+.auth__switch-link {
+  color: var(--earth-deep);
+  border-bottom: 1px solid var(--hairline-strong);
+  padding-bottom: 1px;
+  transition:
+    color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out);
+}
+
+.auth__switch-link:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+/* ---- Small screens ---- */
+
+@media (max-width: 640px) {
+  .auth {
+    padding-inline: 18px;
+  }
+
+  .auth__stage {
+    max-width: 100%;
+  }
+
+  /* More room for the lamp: the card sits further down the page and the
+     beam is shortened so it fades before the bottom of the form. */
+  .auth__card {
+    --auth-lift: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth__fields {
+    transition: opacity 120ms linear;
+  }
+}

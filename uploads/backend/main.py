@@ -1,0 +1,1052 @@
+"""ROOTS backend — FastAPI application (reconstructed).
+
+The uploaded bundle contained no Python code, only the backend project's
+own web frontend (``app.js`` etc.), configs and README. This module rebuilds
+the API those files describe:
+
+* Cookie-session auth with roles contributor / steward / programmer.
+  Public sign-up creates contributors only; privileged accounts are made
+  by an operator CLI (``python -m backend.seed make-user ...``), matching
+  the original design where "only the operator CLI creates programmers".
+* Places -> items (stories) -> accounts (tellings) public catalogue with
+  search/filter/pagination.
+* Contribution review workflow (submit -> steward decision -> publish),
+  correction/removal request tickets, Witness Lens source-group simulation.
+* Automatic library categorisation (see categorise.py) applied on submit,
+  on publish, and via a safe backfill for existing uncategorised records.
+* Programmer console: database status, user management, SQL backup.
+* Serves the project's own static frontend shell at the site root.
+
+Database: SQLAlchemy over SQLite (demo, ``.runtime/demo.sqlite3``) by
+default, or whatever ``DATABASE_URL`` points at. Seeding happens only into
+an empty database (see seed.py). ``ROOTS_ORIGINS`` whitelists CORS origins
+(the sibling React frontend on :5173 is allowed by default, as in
+compose.yaml). ``ROOTS_SECURE_COOKIE=1`` marks the session cookie Secure
+for https deployments.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from . import categorise, db
+from .categorise import UNCATEGORISED
+from .security import hash_password, hash_token, new_session_token, verify_password
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEMO = os.environ.get("ROOTS_DEMO", "1") not in ("0", "false", "no")
+SESSION_COOKIE = "roots_session"
+SESSION_DAYS = 30
+LANGUAGE_RE = re.compile(r"^[a-z]{2,3}(-[a-zA-Z0-9]{2,8}){0,3}$")
+SOURCE_TYPES = ("oral", "observation", "document", "web", "unknown")
+
+app = FastAPI(title="ROOTS API", version="1.0.0")
+
+_origins = [o.strip() for o in os.environ.get(
+    "ROOTS_ORIGINS",
+    "http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:8000,http://localhost:8000",
+).split(",") if o.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def get_session():
+    session = db.session_factory()()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+# --------------------------------------------------------------------------
+# Serializers
+# --------------------------------------------------------------------------
+
+def user_out(u: db.User) -> dict:
+    return {"id": u.id, "name": u.name, "email": u.email, "role": u.role}
+
+
+def _account_group(a: db.Account) -> tuple[str, str]:
+    key = a.source_label or a.attribution or "anonymous"
+    label = a.source_label or a.attribution or "Anonymous"
+    return key, label
+
+
+def support_for(accounts: list[db.Account], corroborated: bool = False) -> dict:
+    groups: dict[str, list[db.Account]] = {}
+    for a in accounts:
+        groups.setdefault(_account_group(a)[0], []).append(a)
+    declared = [g for g in groups if g != "anonymous"]
+    near_dup = 0
+    for i in range(len(accounts)):
+        for j in range(i + 1, len(accounts)):
+            if categorise.similarity(accounts[i].text, accounts[j].text) >= 0.8:
+                near_dup += 1
+    if corroborated:
+        status = "corroborated"
+    elif len(declared) >= 2:
+        status = "eligible_for_review"
+    elif accounts:
+        status = "single_source"
+    else:
+        status = "no_accounts"
+    return {
+        "status": status,
+        "accounts": len(accounts),
+        "supportingGroups": len(declared),
+        "declaredGroups": len(declared),
+        "unknownProvenance": sum(1 for a in accounts if a.source_type == "unknown"),
+        "nearDuplicates": near_dup,
+        "disagreements": sum(1 for a in accounts if a.relation == "disagrees"),
+        "references": sum(1 for a in accounts if a.evidence_url),
+    }
+
+
+def published_accounts(session: Session, item_id: str) -> list[db.Account]:
+    return (session.query(db.Account)
+            .filter_by(item_id=item_id, published=True)
+            .order_by(db.Account.created_at, db.Account.id).all())
+
+
+def account_out(a: db.Account) -> dict:
+    return {
+        "id": a.id, "language": a.language, "sourceType": a.source_type,
+        "relation": a.relation, "title": a.title, "text": a.text,
+        "attribution": a.attribution, "evidenceUrl": a.evidence_url,
+        "place": a.place,
+    }
+
+
+def place_out(session: Session, p: db.Place) -> dict:
+    items = session.query(db.Item).filter_by(place_id=p.id).all()
+    item_ids = [i.id for i in items]
+    accounts = (session.query(db.Account).filter(db.Account.item_id.in_(item_ids), db.Account.published.is_(True)).count()
+                if item_ids else 0)
+    return {
+        "id": p.id, "name": p.name, "kind": p.kind, "fictional": bool(p.fictional),
+        "district": p.district, "state": p.state, "country": p.country,
+        "summary": p.summary, "count": len(items), "accounts": accounts,
+        "categoryCount": len({i.category for i in items}), "gap": len(items) == 0,
+        "latitude": p.latitude, "longitude": p.longitude,
+    }
+
+
+def item_card(session: Session, item: db.Item) -> dict:
+    place = session.get(db.Place, item.place_id)
+    accounts = published_accounts(session, item.id)
+    return {
+        "id": item.id, "folio": item.folio, "category": item.category,
+        "title": item.title, "excerpt": item.excerpt,
+        "place": place.name if place else "", "country": place.country if place else "",
+        "support": support_for(accounts, item.corroborated),
+    }
+
+
+def item_detail(session: Session, item: db.Item) -> dict:
+    place = session.get(db.Place, item.place_id)
+    accounts = published_accounts(session, item.id)
+    contributors = []
+    if item.contributors_json:
+        try:
+            contributors = json.loads(item.contributors_json)
+        except Exception:
+            contributors = []
+    return {
+        "id": item.id, "folio": item.folio, "category": item.category,
+        "title": item.title, "excerpt": item.excerpt,
+        "place": place.name if place else "", "district": place.district if place else "",
+        "state": place.state if place else "",
+        "country": place.country if place else "", "placeId": item.place_id,
+        "latitude": place.latitude if place else None, "longitude": place.longitude if place else None,
+        "year": item.year, "support": support_for(accounts, item.corroborated),
+        "accounts": [account_out(a) for a in accounts],
+        "contributors": contributors,
+    }
+
+
+def contribution_list_item(c: db.Contribution) -> dict:
+    return {"id": c.id, "status": c.status, "title": c.title, "placeId": c.place_id,
+            "language": c.language, "updatedAt": c.updated_at}
+
+
+def paged(items: list, total: int, limit: int, offset: int) -> dict:
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
+
+
+def ticket_out(t: db.Request) -> dict:
+    return {"id": t.id, "kind": t.kind, "status": t.status, "message": t.message,
+            "response": t.response, "createdAt": t.created_at, "accountId": t.account_id}
+
+
+def published_corpus(session: Session) -> list[dict]:
+    corpus = []
+    for item in session.query(db.Item).all():
+        text = "\n\n".join(a.text for a in published_accounts(session, item.id))
+        corpus.append({"id": item.id, "title": item.title, "text": text, "category": item.category})
+    return corpus
+
+
+def contribution_analysis(session: Session, c: db.Contribution) -> dict:
+    return categorise.analyze(c.title, c.text, c.source_type, c.evidence_url, published_corpus(session))
+
+
+def contribution_detail(session: Session, c: db.Contribution) -> dict:
+    reviews = (session.query(db.Review).filter_by(contribution_id=c.id)
+               .order_by(db.Review.at).all())
+    out = {
+        "id": c.id, "status": c.status, "visibility": c.visibility,
+        "language": c.language, "title": c.title, "text": c.text,
+        "category": c.category, "categorySource": c.category_source,
+        "categoryConfidence": c.category_confidence,
+        "sourceType": c.source_type, "sourceLabel": c.source_label,
+        "attribution": c.attribution, "evidenceUrl": c.evidence_url,
+        "sensitive": bool(c.sensitive), "consent": bool(c.consent),
+        "placeId": c.place_id, "storyId": c.story_id,
+        "createdAt": c.created_at, "updatedAt": c.updated_at,
+        "reviews": [{"decision": r.decision, "at": r.at, "reason": r.reason} for r in reviews],
+    }
+    out.update(contribution_analysis(session, c))
+    return out
+
+
+# --------------------------------------------------------------------------
+# Auth
+# --------------------------------------------------------------------------
+
+def current_user(request: Request, session: Session) -> db.User | None:
+    token = request.cookies.get(SESSION_COOKIE)
+    if not token:
+        return None
+    row = session.get(db.Session, hash_token(token))
+    if not row or row.expires_at < _now():
+        return None
+    return session.get(db.User, row.user_id)
+
+
+def require_user(request: Request, session: Session) -> db.User:
+    user = current_user(request, session)
+    if not user:
+        raise HTTPException(401, "Sign-in required.")
+    return user
+
+
+def require_role(request: Request, session: Session, roles: tuple[str, ...]) -> db.User:
+    user = require_user(request, session)
+    if user.role not in roles:
+        raise HTTPException(403, "This action needs a different account role.")
+    return user
+
+
+def start_session(session: Session, user: db.User, response) -> None:
+    token = new_session_token()
+    session.add(db.Session(
+        id=hash_token(token), user_id=user.id,
+        expires_at=(datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)).isoformat(),
+    ))
+    session.commit()
+    secure = os.environ.get("ROOTS_SECURE_COOKIE", "").lower() in ("1", "true", "yes")
+    response.set_cookie(SESSION_COOKIE, token, httponly=True, samesite="lax",
+                        secure=secure, path="/", max_age=SESSION_DAYS * 24 * 3600)
+
+
+class SignupIn(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=128)
+
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str
+
+
+@app.post("/api/auth/signup")
+@app.post("/api/signup")
+def signup(body: SignupIn, response: Response, session: Session = Depends(get_session)):
+    email = body.email.lower()
+    if session.query(db.User).filter_by(email=email).one_or_none():
+        raise HTTPException(409, "An account already exists for that email address.")
+    user = db.User(name=body.name.strip(), email=email,
+                   password_hash=hash_password(body.password), role="contributor")
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    start_session(session, user, response)
+    return user_out(user)
+
+
+@app.post("/api/auth/login")
+@app.post("/api/login")
+def login(body: LoginIn, response: Response, session: Session = Depends(get_session)):
+    user = session.query(db.User).filter_by(email=body.email.lower()).one_or_none()
+    if not user or not verify_password(body.password, user.password_hash):
+        raise HTTPException(401, "That email and password combination was not recognised.")
+    start_session(session, user, response)
+    return user_out(user)
+
+
+@app.post("/api/auth/logout")
+@app.post("/api/logout")
+def logout(request: Request, response: Response, session: Session = Depends(get_session)):
+    token = request.cookies.get(SESSION_COOKIE)
+    if token:
+        row = session.get(db.Session, hash_token(token))
+        if row:
+            session.delete(row)
+            session.commit()
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return {"ok": True}
+
+
+@app.get("/api/me")
+def me(request: Request, session: Session = Depends(get_session)):
+    user = current_user(request, session)
+    if not user:
+        raise HTTPException(401, "Not signed in.")
+    return user_out(user)
+
+
+# --------------------------------------------------------------------------
+# Public directory + catalogue
+# --------------------------------------------------------------------------
+
+@app.get("/api/health")
+def health(session: Session = Depends(get_session)):
+    return {"database": db.provider_name(), "demo": DEMO, "encoder": "lexical"}
+
+
+@app.get("/api/places")
+def places(session: Session = Depends(get_session)):
+    rows = session.query(db.Place).order_by(db.Place.country, db.Place.state, db.Place.name).all()
+    return [place_out(session, p) for p in rows]
+
+
+@app.get("/api/categories")
+def categories(session: Session = Depends(get_session)):
+    present = {i.category for i in session.query(db.Item.category).all()}
+    present |= {c.category for c in session.query(db.Contribution.category).all()}
+    ordered = [slug for slug in categorise.TAXONOMY if slug in present]
+    ordered += sorted(s for s in present if s not in categorise.TAXONOMY and s != UNCATEGORISED)
+    if UNCATEGORISED in present:
+        ordered.append(UNCATEGORISED)
+    return ordered
+
+
+@app.get("/api/languages")
+def languages(session: Session = Depends(get_session)):
+    codes = {a.language for a in session.query(db.Account).all()}
+    codes |= {c.language for c in session.query(db.Contribution).all()}
+    return sorted(codes)
+
+
+@app.get("/api/map.geojson")
+def map_geojson(session: Session = Depends(get_session)):
+    """Place pins as a GeoJSON FeatureCollection (consumed by
+    integration/world-map.mjs; the React atlas draws its own static
+    boundaries and does not depend on this shape)."""
+    features = []
+    for p in session.query(db.Place).all():
+        if p.latitude is None or p.longitude is None:
+            continue
+        out = place_out(session, p)
+        features.append({
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [p.longitude, p.latitude]},
+            "properties": out,
+        })
+    return {"type": "FeatureCollection", "features": features}
+
+
+@app.get("/api/items")
+def items(q: str = "", category: str = "", language: str = "", country: str = "",
+          state: str = "", district: str = "", placeId: str = "",
+          trending: bool = False, checkout: bool = False,
+          limit: int = Query(24, ge=1, le=100), offset: int = Query(0, ge=0),
+          session: Session = Depends(get_session)):
+    query = session.query(db.Item)
+    if category:
+        query = query.filter_by(category=category)
+    if placeId:
+        query = query.filter_by(place_id=placeId)
+    if country or state or district:
+        place_ids = [p.id for p in session.query(db.Place).filter(
+            (db.Place.country == country) if country else db.Place.country != "",
+            (db.Place.state == state) if state else db.Place.state != "",
+            (db.Place.district == district) if district else db.Place.district != "",
+        ).all()]
+        query = query.filter(db.Item.place_id.in_(place_ids))
+    if language:
+        query = query.filter(db.Item.id.in_(
+            select(db.Account.item_id).where(db.Account.language == language, db.Account.published.is_(True))))
+    if q:
+        like = f"%{q}%"
+        matched_accounts = select(db.Account.item_id).where(
+            or_(db.Account.title.like(like), db.Account.text.like(like)))
+        query = query.filter(or_(db.Item.title.like(like), db.Item.excerpt.like(like),
+                                  db.Item.id.in_(matched_accounts)))
+    total = query.count()
+    if trending:
+        query = query.order_by(db.Item.view_count.desc(), db.Item.id)
+    elif checkout:
+        counts = (session.query(db.Account.item_id, func.count(db.Account.id).label("n"))
+                  .filter_by(published=True).group_by(db.Account.item_id).subquery())
+        query = query.outerjoin(counts, counts.c.item_id == db.Item.id).order_by(
+            func.coalesce(counts.c.n, 0).desc(), db.Item.view_count.desc(), db.Item.id)
+    else:
+        query = query.order_by(db.Item.created_at.desc(), db.Item.id)
+    rows = query.limit(limit).offset(offset).all()
+    return paged([item_card(session, i) for i in rows], total, limit, offset)
+
+
+def _get_item(session: Session, item_id: str) -> db.Item:
+    item = session.get(db.Item, item_id)
+    if not item:
+        raise HTTPException(404, "Story not found.")
+    return item
+
+
+@app.get("/api/items/{item_id}")
+def item_detail_route(item_id: str, session: Session = Depends(get_session)):
+    return item_detail(session, _get_item(session, item_id))
+
+
+@app.get("/api/items/{item_id}/graph")
+def item_graph(item_id: str, session: Session = Depends(get_session)):
+    item = _get_item(session, item_id)
+    place = session.get(db.Place, item.place_id)
+    nodes, edges = [], []
+    nodes.append({"id": item.id, "type": "story", "storyId": item.id, "title": item.title})
+    if place:
+        nodes.append({"id": place.id, "type": "place", "title": place.name})
+        edges.append({"source": item.id, "type": "situated_in", "target": place.id})
+    for a in published_accounts(session, item.id):
+        nodes.append({"id": a.id, "type": "account", "title": a.title or item.title})
+        edges.append({"source": a.id, "type": a.relation or "supports", "target": item.id})
+    links = (session.query(db.StoryLink)
+             .filter(or_(db.StoryLink.a_id == item.id, db.StoryLink.b_id == item.id)).all())
+    for link in links:
+        other_id = link.b_id if link.a_id == item.id else link.a_id
+        other = session.get(db.Item, other_id)
+        if not other:
+            continue
+        if other_id not in {n["id"] for n in nodes}:
+            nodes.append({"id": other.id, "type": "story", "storyId": other.id, "title": other.title})
+        edges.append({"source": item.id, "type": link.type, "target": other.id})
+    return {"nodes": nodes, "edges": edges}
+
+
+@app.get("/api/items/{item_id}/versions")
+def item_versions(item_id: str, session: Session = Depends(get_session)):
+    _get_item(session, item_id)
+    rows = (session.query(db.ItemVersion).filter_by(item_id=item_id)
+            .order_by(db.ItemVersion.version).all())
+    return [{"version": r.version, "at": r.at, "accountIds": json.loads(r.account_ids or "[]"),
+             "corroborated": bool(r.corroborated)} for r in rows]
+
+
+@app.post("/api/items/{item_id}/view")
+def item_view(item_id: str, session: Session = Depends(get_session)):
+    item = _get_item(session, item_id)
+    item.view_count = (item.view_count or 0) + 1
+    session.commit()
+    return {"ok": True, "views": item.view_count}
+
+
+class ReportIn(BaseModel):
+    kind: str = Field(default="report", max_length=40)
+    message: str = Field(min_length=1, max_length=1500)
+
+
+@app.post("/api/accounts/{account_id}/report")
+def report_account(account_id: str, body: ReportIn, request: Request,
+                   session: Session = Depends(get_session)):
+    account = session.get(db.Account, account_id)
+    if not account:
+        raise HTTPException(404, "Account not found.")
+    user = current_user(request, session)
+    ticket = db.Request(kind=body.kind or "report", status="open", message=body.message,
+                        account_id=account.id, item_id=account.item_id,
+                        reported_by=user.id if user else None)
+    session.add(ticket)
+    session.commit()
+    return ticket_out(ticket)
+
+
+# --------------------------------------------------------------------------
+# Contributions + review
+# --------------------------------------------------------------------------
+
+class ContributionIn(BaseModel):
+    placeId: str
+    storyId: str | None = None
+    title: str = Field(min_length=2, max_length=120)
+    text: str = Field(min_length=20, max_length=6000)
+    category: str | None = None
+    language: str
+    sourceType: str = "unknown"
+    sourceLabel: str | None = Field(default=None, max_length=120)
+    evidenceUrl: str | None = Field(default=None, max_length=500)
+    attribution: str | None = Field(default=None, max_length=120)
+    attributionConsent: bool = False
+    visibility: str = "public"
+    sensitive: bool = False
+    consent: bool = False
+
+    def validate(self, session: Session) -> db.Place:
+        place = session.get(db.Place, self.placeId)
+        if not place:
+            raise HTTPException(422, "Unknown place. Choose a place from the directory.")
+        if self.sourceType not in SOURCE_TYPES:
+            raise HTTPException(422, "Unknown source type.")
+        if not LANGUAGE_RE.match(self.language or ""):
+            raise HTTPException(422, "Language must be a code such as en, hi or bn.")
+        if self.category and self.category not in categorise.TAXONOMY:
+            raise HTTPException(422, "Unknown category.")
+        if self.attribution and not self.attributionConsent:
+            raise HTTPException(422, "Public credit needs the permission confirmation.")
+        if not self.consent:
+            raise HTTPException(422, "Consent to store the account is required.")
+        if self.evidenceUrl and not self.evidenceUrl.startswith(("http://", "https://")):
+            raise HTTPException(422, "Public reference must be a web address.")
+        if self.storyId:
+            target = session.get(db.Item, self.storyId)
+            if not target or target.place_id != self.placeId:
+                raise HTTPException(422, "The chosen story is not at this place.")
+        return place
+
+
+def _apply_input(c: db.Contribution, body: ContributionIn) -> None:
+    c.place_id = body.placeId
+    c.story_id = body.storyId or None
+    c.title = body.title
+    c.text = body.text
+    c.language = body.language
+    c.source_type = body.sourceType
+    # The source's own workspace UI disables the private label for
+    # unknown/observation sources; mirror that here.
+    c.source_label = None if body.sourceType in ("unknown", "observation") else (body.sourceLabel or None)
+    c.evidence_url = body.evidenceUrl or None
+    c.attribution = body.attribution or None
+    c.attribution_consent = bool(body.attributionConsent)
+    c.sensitive = bool(body.sensitive)
+    c.visibility = "restricted" if body.sensitive else (body.visibility if body.visibility in ("public", "restricted") else "public")
+    c.consent = bool(body.consent)
+    if body.category:
+        c.category = body.category
+        c.category_source = "manual"
+        c.category_confidence = None
+    else:
+        prediction = categorise.predict(body.title, body.text)
+        c.category = prediction["category"]
+        c.category_source = "auto"
+        c.category_confidence = prediction["confidence"]
+
+
+@app.post("/api/contributions/analyze")
+def analyze_contribution(body: ContributionIn, request: Request,
+                         session: Session = Depends(get_session)):
+    require_user(request, session)
+    body.validate(session)
+    return categorise.analyze(body.title, body.text, body.sourceType, body.evidenceUrl,
+                              published_corpus(session))
+
+
+@app.post("/api/contributions", status_code=201)
+def submit_contribution(body: ContributionIn, request: Request,
+                        session: Session = Depends(get_session)):
+    user = require_user(request, session)
+    body.validate(session)
+    c = db.Contribution(author_id=user.id, status="pending")
+    _apply_input(c, body)
+    session.add(c)
+    session.commit()
+    session.refresh(c)
+    return contribution_detail(session, c)
+
+
+@app.get("/api/contributions/mine")
+def my_contributions(limit: int = Query(15, ge=1, le=100), offset: int = Query(0, ge=0),
+                     request: Request = None, session: Session = Depends(get_session)):
+    user = require_user(request, session)
+    query = session.query(db.Contribution).filter_by(author_id=user.id)
+    total = query.count()
+    rows = query.order_by(db.Contribution.updated_at.desc()).limit(limit).offset(offset).all()
+    return paged([contribution_list_item(c) for c in rows], total, limit, offset)
+
+
+@app.get("/api/contributions/queue")
+def contribution_queue(status: str = "pending", limit: int = Query(15, ge=1, le=100),
+                       offset: int = Query(0, ge=0), request: Request = None,
+                       session: Session = Depends(get_session)):
+    require_role(request, session, ("steward", "programmer"))
+    query = session.query(db.Contribution).filter_by(status=status)
+    total = query.count()
+    rows = query.order_by(db.Contribution.updated_at.desc()).limit(limit).offset(offset).all()
+    return paged([contribution_list_item(c) for c in rows], total, limit, offset)
+
+
+def _get_contribution(session: Session, cid: str, user: db.User) -> db.Contribution:
+    c = session.get(db.Contribution, cid)
+    if not c:
+        raise HTTPException(404, "Contribution not found.")
+    if user.role not in ("steward", "programmer") and c.author_id != user.id:
+        raise HTTPException(404, "Contribution not found.")
+    return c
+
+
+@app.get("/api/contributions/{cid}")
+def one_contribution(cid: str, request: Request, session: Session = Depends(get_session)):
+    user = require_user(request, session)
+    return contribution_detail(session, _get_contribution(session, cid, user))
+
+
+@app.patch("/api/contributions/{cid}")
+def replace_contribution(cid: str, body: ContributionIn, request: Request,
+                         session: Session = Depends(get_session)):
+    user = require_user(request, session)
+    old = _get_contribution(session, cid, user)
+    if old.author_id != user.id:
+        raise HTTPException(403, "Only the contributor can revise this account.")
+    if old.status == "approved":
+        raise HTTPException(422, "An approved account cannot be replaced this way.")
+    body.validate(session)
+    new = db.Contribution(author_id=user.id, status="pending", replaces_id=old.id)
+    _apply_input(new, body)
+    old.status = "withdrawn"
+    session.add(new)
+    session.commit()
+    session.refresh(new)
+    return contribution_detail(session, new)
+
+
+@app.post("/api/contributions/{cid}/withdraw")
+def withdraw_contribution(cid: str, request: Request, session: Session = Depends(get_session)):
+    user = require_user(request, session)
+    c = _get_contribution(session, cid, user)
+    if c.author_id != user.id:
+        raise HTTPException(403, "Only the contributor can withdraw this account.")
+    c.status = "withdrawn"
+    c.text = ""
+    c.attribution = None
+    session.commit()
+    return {"ok": True}
+
+
+class DecideIn(BaseModel):
+    decision: str
+    reason: str = Field(min_length=5, max_length=1500)
+    storyId: str | None = None
+    relation: str | None = None
+    newStory: bool = False
+
+
+def _next_folio(session: Session) -> str:
+    folios = [f[0] for f in session.query(db.Item.folio).all() if f[0]]
+    top = 0
+    for folio in folios:
+        m = re.search(r"(\d+)$", folio or "")
+        if m:
+            top = max(top, int(m.group(1)))
+    return f"F-{top + 1:03d}"
+
+
+def _append_item_version(session: Session, item: db.Item) -> None:
+    current = session.query(func.max(db.ItemVersion.version)).filter_by(item_id=item.id).scalar() or 0
+    ids = [a.id for a in published_accounts(session, item.id)]
+    session.add(db.ItemVersion(item_id=item.id, version=current + 1,
+                               account_ids=json.dumps(ids), corroborated=bool(item.corroborated)))
+
+
+@app.post("/api/contributions/{cid}/decide")
+def decide_contribution(cid: str, body: DecideIn, request: Request,
+                        session: Session = Depends(get_session)):
+    steward = require_role(request, session, ("steward", "programmer"))
+    c = session.get(db.Contribution, cid)
+    if not c:
+        raise HTTPException(404, "Contribution not found.")
+    if body.decision not in ("approve", "reject", "request_changes", "restrict"):
+        raise HTTPException(422, "Unknown decision.")
+    if body.decision == "approve":
+        if c.sensitive or c.visibility != "public" or not c.consent:
+            raise HTTPException(422, "This account is not eligible for publication.")
+        if body.storyId:
+            item = session.get(db.Item, body.storyId)
+            if not item or item.place_id != c.place_id:
+                raise HTTPException(422, "The chosen story is not at this place.")
+        else:
+            category = c.category
+            if category == UNCATEGORISED:
+                prediction = categorise.predict(c.title, c.text)
+                category = prediction["category"]
+            item = db.Item(
+                folio=_next_folio(session), title=c.title, excerpt=c.text[:240],
+                category=category,
+                category_source=c.category_source if category == c.category else "auto",
+                category_confidence=c.category_confidence,
+                place_id=c.place_id, year=datetime.now(timezone.utc).year,
+            )
+            session.add(item)
+            session.flush()
+        relation = body.relation if body.relation in ("supports", "disagrees") else "supports"
+        if not body.storyId and relation != "supports":
+            relation = "supports"  # a story's first account cannot disagree with itself
+        session.add(db.Account(
+            item_id=item.id, title=c.title, text=c.text, language=c.language,
+            source_type=c.source_type, source_label=c.source_label, relation=relation,
+            attribution=c.attribution, evidence_url=c.evidence_url, published=True,
+        ))
+        c.status = "approved"
+        c.story_id = item.id
+        session.flush()
+        # Automatic categorisation safety net for newly published stories
+        # whose category is still undetermined.
+        if item.category == UNCATEGORISED:
+            joined = "\n\n".join(a.text for a in published_accounts(session, item.id))
+            prediction = categorise.predict(item.title, joined)
+            if not prediction["requires_review"]:
+                item.category = prediction["category"]
+                item.category_source = "auto"
+                item.category_confidence = prediction["confidence"]
+        _append_item_version(session, item)
+    elif body.decision == "reject":
+        c.status = "rejected"
+    elif body.decision == "request_changes":
+        c.status = "request_changes"
+    else:
+        c.status = "restricted"
+    session.add(db.Review(contribution_id=c.id, steward_id=steward.id,
+                          decision=body.decision, reason=body.reason))
+    session.commit()
+    return contribution_detail(session, c)
+
+
+# --------------------------------------------------------------------------
+# Requests (correction / removal tickets)
+# --------------------------------------------------------------------------
+
+@app.get("/api/requests/mine")
+def my_requests(request: Request, session: Session = Depends(get_session)):
+    user = require_user(request, session)
+    rows = (session.query(db.Request).filter_by(reported_by=user.id)
+            .order_by(db.Request.created_at.desc()).all())
+    return [ticket_out(t) for t in rows]
+
+
+@app.get("/api/requests")
+def all_requests(request: Request, session: Session = Depends(get_session)):
+    require_role(request, session, ("steward", "programmer"))
+    rows = session.query(db.Request).order_by(db.Request.created_at.desc()).all()
+    return [ticket_out(t) for t in rows]
+
+
+class ResolveIn(BaseModel):
+    decision: str
+    reason: str = Field(min_length=5, max_length=1500)
+
+
+@app.post("/api/requests/{tid}/resolve")
+def resolve_request(tid: str, body: ResolveIn, request: Request,
+                    session: Session = Depends(get_session)):
+    steward = require_role(request, session, ("steward", "programmer"))
+    ticket = session.get(db.Request, tid)
+    if not ticket:
+        raise HTTPException(404, "Request not found.")
+    if body.decision == "unpublish":
+        if ticket.account_id:
+            account = session.get(db.Account, ticket.account_id)
+            if account:
+                account.published = False
+                session.flush()
+                item = session.get(db.Item, account.item_id)
+                if item:
+                    _append_item_version(session, item)
+        ticket.status = "unpublished"
+    elif body.decision == "dismiss":
+        ticket.status = "dismissed"
+    else:
+        raise HTTPException(422, "Unknown resolution.")
+    ticket.response = body.reason
+    ticket.resolved_at = _now()
+    ticket.resolved_by = steward.id
+    session.commit()
+    return ticket_out(ticket)
+
+
+# --------------------------------------------------------------------------
+# Witness Lens + corroboration
+# --------------------------------------------------------------------------
+
+class LensIn(BaseModel):
+    excludedGroups: list[str] = []
+    includePending: bool = False
+
+
+def _lens_pool(session: Session, item: db.Item, include_pending: bool) -> list[db.Account]:
+    pool = published_accounts(session, item.id)
+    if include_pending:
+        pending = (session.query(db.Contribution)
+                   .filter_by(status="pending", story_id=item.id, visibility="public", sensitive=False)
+                   .all())
+        for c in pending:
+            pool.append(db.Account(  # transient, never persisted
+                title=c.title, text=c.text, language=c.language, source_type=c.source_type,
+                source_label=c.source_label, relation="supports", attribution=c.attribution,
+                evidence_url=c.evidence_url, published=True,
+            ))
+            pool[-1].id = f"pending:{c.id}"
+    return pool
+
+
+def _groups(pool: list[db.Account]) -> list[dict]:
+    grouped: dict[str, dict] = {}
+    for a in pool:
+        key, label = _account_group(a)
+        g = grouped.setdefault(key, {"id": key, "label": label, "accountIds": []})
+        g["accountIds"].append(a.id)
+    return list(grouped.values())
+
+
+@app.post("/api/items/{item_id}/lens")
+def lens(item_id: str, body: LensIn, request: Request, session: Session = Depends(get_session)):
+    require_role(request, session, ("steward", "programmer"))
+    item = _get_item(session, item_id)
+    pool = _lens_pool(session, item, body.includePending)
+    excluded = set(body.excludedGroups or [])
+    kept = [a for a in pool if _account_group(a)[0] not in excluded]
+    return {
+        "groups": _groups(pool),
+        "before": support_for(pool, item.corroborated),
+        "after": support_for(kept, item.corroborated),
+    }
+
+
+@app.post("/api/items/{item_id}/corroborate")
+def corroborate(item_id: str, request: Request, session: Session = Depends(get_session)):
+    require_role(request, session, ("steward", "programmer"))
+    item = _get_item(session, item_id)
+    item.corroborated = True
+    session.flush()
+    _append_item_version(session, item)
+    session.commit()
+    return item_detail(session, item)
+
+
+# --------------------------------------------------------------------------
+# Programmer console
+# --------------------------------------------------------------------------
+
+@app.get("/api/programmer/status")
+def programmer_status(request: Request, session: Session = Depends(get_session)):
+    require_role(request, session, ("programmer",))
+    tables = {}
+    for name, model in (("users", db.User), ("sessions", db.Session), ("places", db.Place),
+                        ("items", db.Item), ("accounts", db.Account),
+                        ("contributions", db.Contribution), ("reviews", db.Review),
+                        ("requests", db.Request)):
+        tables[name] = session.query(func.count(model.id)).scalar()
+    provider = db.provider_name()
+    path = None
+    size = None
+    if provider == "sqlite" and db.DEMO_DB_PATH.exists():
+        path = str(db.DEMO_DB_PATH)
+        size = db.DEMO_DB_PATH.stat().st_size
+    database_url = os.environ.get("DATABASE_URL", "") or None
+    if database_url and "@" in database_url:
+        database_url = database_url.split("@", 1)[0].split(":")[0] + ":***@" + database_url.split("@", 1)[1]
+    return {"provider": provider, "path": path, "databaseUrl": database_url,
+            "bytes": size, "demo": DEMO, "tables": tables}
+
+
+@app.get("/api/programmer/users")
+def programmer_users(request: Request, session: Session = Depends(get_session)):
+    require_role(request, session, ("programmer",))
+    return [user_out(u) for u in session.query(db.User).order_by(db.User.created_at).all()]
+
+
+class CreateUserIn(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=128)
+    role: str
+
+
+@app.post("/api/programmer/users", status_code=201)
+def programmer_create_user(body: CreateUserIn, request: Request,
+                           session: Session = Depends(get_session)):
+    require_role(request, session, ("programmer",))
+    if body.role not in ("contributor", "steward"):
+        raise HTTPException(422, "Programmer accounts are created only by the operator CLI.")
+    email = body.email.lower()
+    if session.query(db.User).filter_by(email=email).one_or_none():
+        raise HTTPException(409, "An account already exists for that email address.")
+    user = db.User(name=body.name.strip(), email=email,
+                   password_hash=hash_password(body.password), role=body.role)
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    return user_out(user)
+
+
+def _sql_dump() -> str:
+    if db.provider_name() != "sqlite":
+        raise HTTPException(501, "SQL backup export is available for the SQLite demo database.")
+    lines = []
+    for line in db.engine().connect().connection.iterdump():
+        if line.startswith("INSERT INTO sessions") or line.startswith('INSERT INTO "sessions"'):
+            continue  # active sessions are never exported
+        lines.append(line)
+    return "\n".join(lines) + "\n"
+
+
+@app.post("/api/programmer/backup")
+def programmer_backup(request: Request, session: Session = Depends(get_session)):
+    require_role(request, session, ("programmer",))
+    dump = _sql_dump()
+    backup_dir = db.RUNTIME_DIR / "backups"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    path = backup_dir / f"roots-backup-{datetime.now(timezone.utc):%Y%m%d-%H%M%S}.sql"
+    path.write_text(dump)
+    return {"path": str(path.relative_to(PROJECT_ROOT))}
+
+
+@app.get("/api/programmer/backup.sql")
+def programmer_backup_download(request: Request, session: Session = Depends(get_session)):
+    require_role(request, session, ("programmer",))
+    return PlainTextResponse(_sql_dump(), media_type="application/sql",
+                             headers={"Content-Disposition": 'attachment; filename="roots-backup.sql"'})
+
+
+class BackfillIn(BaseModel):
+    dryRun: bool = False
+
+
+@app.post("/api/programmer/categorise/backfill")
+def categorise_backfill(body: BackfillIn, request: Request,
+                        session: Session = Depends(get_session)):
+    """Safely categorise existing uncategorised items and contributions.
+    Manual categories are preserved; nothing is deleted or overwritten."""
+    require_role(request, session, ("steward", "programmer"))
+    items = session.query(db.Item).all()
+    for item in items:
+        item.text = "\n\n".join(a.text for a in published_accounts(session, item.id))  # transient attr for the classifier
+    contributions = session.query(db.Contribution).all()
+    report = categorise.backfill(items, contributions, dry_run=body.dryRun)
+    if not body.dryRun:
+        session.commit()
+    for item in items:
+        if "text" in item.__dict__:
+            del item.__dict__["text"]
+    return report
+
+
+# --------------------------------------------------------------------------
+# Static shell frontend (the project's own pages)
+# --------------------------------------------------------------------------
+
+def _file(rel: str, media: str, cache: str | None = None) -> FileResponse:
+    resp = FileResponse(PROJECT_ROOT / rel, media_type=media)
+    if cache:
+        resp.headers["Cache-Control"] = cache
+    return resp
+
+
+_PAGE_ROUTES = {
+    "index": "index.html", "archive": "archive.html", "explore": "explore.html",
+    "workspace": "workspace.html", "programmer": "programmer.html",
+}
+
+
+@app.get("/")
+def home_page():
+    return _file("index.html", "text/html")
+
+
+for _name, _file_name in _PAGE_ROUTES.items():
+    app.add_api_route(f"/{_name}", lambda f=_file_name: _file(f, "text/html"), methods=["GET"], include_in_schema=False)
+    app.add_api_route(f"/{_file_name}", lambda f=_file_name: _file(f, "text/html"), methods=["GET"], include_in_schema=False)
+
+
+@app.get("/app.js", include_in_schema=False)
+def _app_js():
+    return _file("app.js", "text/javascript")
+
+
+@app.get("/site.js", include_in_schema=False)
+def _site_js():
+    return _file("site.js", "text/javascript")
+
+
+@app.get("/workspace.js", include_in_schema=False)
+def _workspace_js():
+    return _file("workspace.js", "text/javascript")
+
+
+@app.get("/styles.css", include_in_schema=False)
+def _styles():
+    return _file("styles.css", "text/css")
+
+
+@app.get("/site.css", include_in_schema=False)
+def _site_css():
+    return _file("site.css", "text/css")
+
+
+@app.get("/sw.js", include_in_schema=False)
+def _sw():
+    return _file("sw.js", "text/javascript", cache="no-cache")
+
+
+@app.get("/integration/roots-api.mjs", include_in_schema=False)
+def _api_client():
+    return _file("integration/roots-api.mjs", "text/javascript")
+
+
+@app.get("/integration/world-map.mjs", include_in_schema=False)
+def _world_map():
+    return _file("integration/world-map.mjs", "text/javascript")
+
+
+app.mount("/assets", StaticFiles(directory=PROJECT_ROOT / "assets", check_dir=False), name="assets")
+
+
+# --------------------------------------------------------------------------
+# Startup: create schema, seed an empty demo database, and run the safe
+# automatic-categorisation pass over any uncategorised records.
+# --------------------------------------------------------------------------
+
+@app.on_event("startup")
+def _startup() -> None:
+    db.init_db()
+    session = db.session_factory()()
+    try:
+        from . import seed as _seed
+        _seed.seed_if_empty(session)
+        items = session.query(db.Item).all()
+        for item in items:
+            item.text = "\n\n".join(a.text for a in published_accounts(session, item.id))
+        contributions = session.query(db.Contribution).all()
+        categorise.backfill(items, contributions)
+        session.commit()
+    finally:
+        session.close()
