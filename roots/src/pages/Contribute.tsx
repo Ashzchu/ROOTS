@@ -36,8 +36,8 @@ export default function Contribute() {
               stored as your statement, not as a verdict by ROOTS.
             </li>
             <li>
-              <strong>Unverified until reviewed</strong> — new accounts are pending review
-              and are never labelled historically verified on submission.
+              <strong>Automatic review</strong> — accounts that pass the checks appear in Inventory
+              as unverified. If changes are needed, ROOTS explains what to revise.
             </li>
           </ul>
 

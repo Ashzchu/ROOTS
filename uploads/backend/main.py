@@ -33,6 +33,7 @@ import re
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -43,6 +44,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from . import categorise, db, library
+from .automatic_review import review_reason
 from .categorise import UNCATEGORISED
 from .contribution_places import Location, PROPOSED
 from .security import hash_password, hash_token, new_session_token, verify_password
@@ -213,7 +215,7 @@ def contribution_analysis(session: Session, c: db.Contribution) -> dict:
     return categorise.analyze(c.title, c.text, c.source_type, c.evidence_url, published_corpus(session))
 
 
-def contribution_detail(session: Session, c: db.Contribution) -> dict:
+def contribution_detail(session: Session, c: db.Contribution, *, include_analysis: bool = True) -> dict:
     place = session.get(db.Place, c.place_id)
     reviews = (session.query(db.Review).filter_by(contribution_id=c.id)
                .order_by(db.Review.at).all())
@@ -229,9 +231,10 @@ def contribution_detail(session: Session, c: db.Contribution) -> dict:
         "location": {"id": place.id, "name": place.name, "district": place.district,
                      "state": place.state, "country": place.country} if place else None,
         "createdAt": c.created_at, "updatedAt": c.updated_at,
-        "reviews": [{"decision": r.decision, "at": r.at, "reason": r.reason} for r in reviews],
+        "reviews": [{"decision": r.decision, "at": r.at, "reason": r.reason, "automatic": r.steward_id is None} for r in reviews],
     }
-    out.update(contribution_analysis(session, c))
+    if include_analysis:
+        out.update(contribution_analysis(session, c))
     return out
 
 
@@ -544,6 +547,7 @@ class ContributionIn(BaseModel):
     category: str | None = None
     language: str
     sourceType: str = "unknown"
+    accountBasis: Literal["witnessed", "generational", "community", "documentation"] | None = None
     sourceLabel: str | None = Field(default=None, max_length=500)
     evidenceUrl: str | None = Field(default=None, max_length=500)
     attribution: str | None = Field(default=None, max_length=120)
@@ -588,9 +592,9 @@ def _apply_input(c: db.Contribution, body: ContributionIn, place_id: str) -> Non
     c.text = body.text
     c.language = body.language
     c.source_type = body.sourceType
-    # The source's own workspace UI disables the private label for
+    # The source workspace may omit a private label for
     # unknown/observation sources; mirror that here.
-    c.source_label = None if body.sourceType in ("unknown", "observation") else (body.sourceLabel or None)
+    c.source_label = body.sourceLabel or None
     c.evidence_url = body.evidenceUrl or None
     c.attribution = body.attribution or None
     c.attribution_consent = bool(body.attributionConsent)
@@ -625,9 +629,9 @@ def submit_contribution(body: ContributionIn, request: Request,
     c = db.Contribution(author_id=user.id, status="pending")
     _apply_input(c, body, place_id)
     session.add(c)
+    automatic_review(session, c, body.accountBasis)
     session.commit()
-    session.refresh(c)
-    return contribution_detail(session, c)
+    return contribution_detail(session, c, include_analysis=False)
 
 
 @app.get("/api/contributions/mine")
@@ -680,8 +684,8 @@ def replace_contribution(cid: str, body: ContributionIn, request: Request,
     _apply_input(new, body, place_id)
     old.status = "withdrawn"
     session.add(new)
+    automatic_review(session, new, body.accountBasis)
     session.commit()
-    session.refresh(new)
     return contribution_detail(session, new)
 
 
@@ -707,7 +711,7 @@ class DecideIn(BaseModel):
 
 
 def _next_folio(session: Session) -> str:
-    folios = [f[0] for f in session.query(db.Item.folio).all() if f[0]]
+    folios = [f[0] for f in session.query(db.Item.folio).all() if f[0] and not f[0].startswith("Auto-")]
     top = 0
     for folio in folios:
         m = re.search(r"(\d+)$", folio or "")
@@ -723,6 +727,69 @@ def _append_item_version(session: Session, item: db.Item) -> None:
                                account_ids=json.dumps(ids), corroborated=bool(item.corroborated)))
 
 
+def publish_contribution(session, c, story_id=None, requested_relation=None, *, automatic=False):
+    if c.sensitive or c.visibility != "public" or not c.consent:
+        raise HTTPException(422, "This account is not eligible for publication.")
+    place = session.get(db.Place, c.place_id)
+    if place and place.kind == PROPOSED:
+        place.kind = "Settlement"
+    if story_id:
+        item = session.get(db.Item, story_id)
+        if not item or item.place_id != c.place_id:
+            raise HTTPException(422, "The chosen story is not at this place.")
+    else:
+        category = c.category
+        if category == UNCATEGORISED:
+            prediction = categorise.predict(c.title, c.text)
+            category = prediction["category"]
+        item = db.Item(
+            folio=f"Auto-{c.id}" if automatic else _next_folio(session), title=c.title, excerpt=c.text[:240],
+            category=category,
+            category_source=c.category_source if category == c.category else "auto",
+            category_confidence=c.category_confidence,
+            place_id=c.place_id, year=datetime.now(timezone.utc).year,
+        )
+        session.add(item)
+        session.flush()
+    relation = requested_relation if requested_relation in ("supports", "disagrees") else "supports"
+    if not story_id and relation != "supports":
+        relation = "supports"  # a story's first account cannot disagree with itself
+    session.add(db.Account(
+        item_id=item.id, title=c.title, text=c.text, language=c.language,
+        source_type=c.source_type, source_label=c.source_label, relation=relation,
+        attribution=c.attribution, evidence_url=c.evidence_url, published=True,
+    ))
+    c.status = "approved"
+    c.story_id = item.id
+    session.flush()
+    # Automatic categorisation safety net for newly published stories
+    # whose category is still undetermined.
+    if item.category == UNCATEGORISED:
+        joined = "\n\n".join(a.text for a in published_accounts(session, item.id))
+        prediction = categorise.predict(item.title, joined)
+        if not prediction["requires_review"]:
+            item.category = prediction["category"]
+            item.category_source = "auto"
+            item.category_confidence = prediction["confidence"]
+    _append_item_version(session, item)
+
+
+def automatic_review(session: Session, c: db.Contribution, basis: str | None) -> None:
+    # Flush first so SQLite serializes writes before comparing against public accounts.
+    session.flush()
+    candidates = [{"title": title, "text": text} for title, text in session.query(
+        db.Account.title, db.Account.text).filter_by(published=True)]
+    reason = review_reason(c, candidates, basis)
+    if reason:
+        c.status = "request_changes"
+        decision = "request_changes"
+    else:
+        publish_contribution(session, c, c.story_id, automatic=True)
+        reason = "Passed automatic publication checks. Historical accuracy remains unverified."
+        decision = "approve"
+    session.add(db.Review(contribution_id=c.id, decision=decision, reason=reason))
+
+
 @app.post("/api/contributions/{cid}/decide")
 def decide_contribution(cid: str, body: DecideIn, request: Request,
                         session: Session = Depends(get_session)):
@@ -733,50 +800,9 @@ def decide_contribution(cid: str, body: DecideIn, request: Request,
     if body.decision not in ("approve", "reject", "request_changes", "restrict"):
         raise HTTPException(422, "Unknown decision.")
     if body.decision == "approve":
-        if c.sensitive or c.visibility != "public" or not c.consent:
-            raise HTTPException(422, "This account is not eligible for publication.")
-        place = session.get(db.Place, c.place_id)
-        if place and place.kind == PROPOSED:
-            place.kind = "Settlement"
-        if body.storyId:
-            item = session.get(db.Item, body.storyId)
-            if not item or item.place_id != c.place_id:
-                raise HTTPException(422, "The chosen story is not at this place.")
-        else:
-            category = c.category
-            if category == UNCATEGORISED:
-                prediction = categorise.predict(c.title, c.text)
-                category = prediction["category"]
-            item = db.Item(
-                folio=_next_folio(session), title=c.title, excerpt=c.text[:240],
-                category=category,
-                category_source=c.category_source if category == c.category else "auto",
-                category_confidence=c.category_confidence,
-                place_id=c.place_id, year=datetime.now(timezone.utc).year,
-            )
-            session.add(item)
-            session.flush()
-        relation = body.relation if body.relation in ("supports", "disagrees") else "supports"
-        if not body.storyId and relation != "supports":
-            relation = "supports"  # a story's first account cannot disagree with itself
-        session.add(db.Account(
-            item_id=item.id, title=c.title, text=c.text, language=c.language,
-            source_type=c.source_type, source_label=c.source_label, relation=relation,
-            attribution=c.attribution, evidence_url=c.evidence_url, published=True,
-        ))
-        c.status = "approved"
-        c.story_id = item.id
-        session.flush()
-        # Automatic categorisation safety net for newly published stories
-        # whose category is still undetermined.
-        if item.category == UNCATEGORISED:
-            joined = "\n\n".join(a.text for a in published_accounts(session, item.id))
-            prediction = categorise.predict(item.title, joined)
-            if not prediction["requires_review"]:
-                item.category = prediction["category"]
-                item.category_source = "auto"
-                item.category_confidence = prediction["confidence"]
-        _append_item_version(session, item)
+        if c.status == "approved":
+            raise HTTPException(409, "This account is already published.")
+        publish_contribution(session, c, body.storyId, body.relation)
     elif body.decision == "reject":
         c.status = "rejected"
     elif body.decision == "request_changes":

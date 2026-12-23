@@ -149,6 +149,7 @@ function toStoryRecord(detail: BackendItemDetail & { relatedIds: string[] }): St
   const permitted = contributorIds.length > 0 || accounts.some((a) => a.attribution);
   return {
     id: detail.id,
+    automaticallyPublished: detail.folio.startsWith('Auto-'),
     title: detail.title,
     category: BACKEND_TO_FRONTEND_CATEGORY[detail.category] ?? 'folklore',
     country: detail.country,

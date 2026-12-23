@@ -55,7 +55,7 @@ export default function StoryEntry() {
           aria-hidden="true"
           dangerouslySetInnerHTML={{ __html: markerSvg(cat, 18) }}
         />
-        {cat.label}
+        {cat.label}{story.automaticallyPublished && ' · Unverified'}
       </p>
 
       <h1 id="entry-title" className="entry__title">

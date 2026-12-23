@@ -218,6 +218,10 @@ export default function ContributionForm() {
 
     setLastSubmitted({ values, files: filesMeta(files) });
     setReceipt(result.receipt);
+    if (result.receipt.reviewStatus === 'changes_requested') {
+      saveDraft(values);
+      return;
+    }
     clearDraft();
     setDraftInfo(null);
     setDraftSavedAt(null);
@@ -277,18 +281,23 @@ export default function ContributionForm() {
                 })}
               </p>
               <p className="contribution__receipt-stamp">
-                Unverified · Pending review — not labelled historically verified
+                {receipt.reviewStatus === 'published' ? 'Published · Unverified'
+                  : receipt.reviewStatus === 'changes_requested' ? 'Changes requested'
+                  : 'Pending review'}
               </p>
               <p className="contribution__receipt-body">
                 “{lastSubmitted.values.title}” has been stored exactly as you entered it,
                 under the provenance you stated (
                 {ACCOUNT_BASES.find((b) => b.id === lastSubmitted.values.accountBasis)?.label ??
                   'your stated basis'}
-                ). A reviewer will read it with the community it belongs to before anything
-                is published. Until then it carries no verdict from ROOTS — neither verified
-                nor doubted.
+                ). {receipt.reason}
               </p>
               <p className="contribution__receipt-actions">
+                {receipt.reviewStatus === 'published' && receipt.storyId && (
+                  <a href={`/story/${encodeURIComponent(receipt.storyId)}`} className="btn btn--primary btn--md">
+                    Open published entry
+                  </a>
+                )}
                 <button
                   type="button"
                   className="btn btn--secondary btn--md"
@@ -313,7 +322,7 @@ export default function ContributionForm() {
                     window.setTimeout(() => titleInputRef.current?.focus(), 350);
                   }}
                 >
-                  Add another account
+                    {receipt.reviewStatus === 'changes_requested' ? 'Edit and resubmit' : 'Add another account'}
                 </button>
               </p>
             </section>
@@ -886,7 +895,7 @@ export default function ContributionForm() {
                   <span className="contribution__check-text">
                     I confirm this account is shared in good faith, that I have the right to
                     share it — including any attachments — and I understand ROOTS will store
-                    it as received, <strong>unverified and pending review</strong>, and will
+                    it as received and consider it for <strong>automatic publication</strong>, and will
                     not publish it under a name I have asked to keep private.
                   </span>
                 </label>
@@ -924,8 +933,8 @@ export default function ContributionForm() {
                   : 'While you write, a draft is kept on this device (text only — attachments are not saved). It is not a submission until you send it.'}
               </p>
               <p className="contribution__submit-note">
-                Submissions are received <strong>unverified, pending review</strong>. ROOTS
-                does not label any account historically verified when it arrives.
+                Firsthand and family accounts can be published without a link when they explain
+                their source. For other accounts, include an HTTPS reference in the source field.
               </p>
             </section>
           </form>

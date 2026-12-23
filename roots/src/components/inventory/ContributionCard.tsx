@@ -36,7 +36,9 @@ export default function ContributionCard({ story }: ContributionCardProps) {
             aria-hidden="true"
             dangerouslySetInnerHTML={{ __html: markerSvg(cat, 20) }}
           />
-          <span className="contribution-card__category">{cat.label}</span>
+          <span className="contribution-card__category">
+            {cat.label}{story.automaticallyPublished && ' · Unverified'}
+          </span>
           <span className="contribution-card__versions">
             {versions} {versions === 1 ? 'telling' : 'tellings'}
           </span>

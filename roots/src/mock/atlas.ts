@@ -41,6 +41,7 @@ export interface StoryVersion {
 }
 
 export interface StoryRecord {
+  automaticallyPublished?: boolean;
   id: string;
   title: string;
   category: CategoryId;

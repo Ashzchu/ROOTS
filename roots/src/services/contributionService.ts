@@ -20,9 +20,7 @@
  * - visibility ‘public’, sensitive false (the frozen form has no
  *   restricted/sensitive controls).
  *
- * The server assigns the receipt. Review status is always
- * `pending_review` and verification always `unverified` — this client
- * never upgrades what the server said.
+ * The server assigns the receipt and decides whether to publish.
  */
 
 import type { ContributionValues, FilesByField } from '../contributions/validation';
@@ -46,7 +44,9 @@ export interface SubmissionReceipt {
   id: string;
   /** Human reference quoted back to the contributor (server id). */
   reference: string;
-  reviewStatus: 'pending_review';
+  reviewStatus: 'pending_review' | 'published' | 'changes_requested';
+  reason?: string;
+  storyId?: string;
   verificationStatus: 'unverified';
   historicallyVerified: false;
   receivedAt: string;
@@ -140,6 +140,8 @@ interface BackendContributionInput {
   language: string;
   sourceType: BackendSourceType;
   sourceLabel?: string;
+  evidenceUrl?: string;
+  accountBasis: ContributionValues['accountBasis'];
   attribution?: string;
   attributionConsent: boolean;
   visibility: 'public';
@@ -177,6 +179,7 @@ function toBackendInput(values: ContributionValues): BackendContributionInput {
       : values.category,
     language: languageCode(values.originalLanguage),
     sourceType: sourceTypeFor(values.accountBasis),
+    accountBasis: values.accountBasis,
     attributionConsent: values.declaration,
     visibility: 'public',
     sensitive: false,
@@ -185,6 +188,8 @@ function toBackendInput(values: ContributionValues): BackendContributionInput {
 
   const source = values.source.trim();
   if (source.length >= 2 && source.length <= 500) input.sourceLabel = source;
+  const reference = source.match(/https:\/\/[^\s<>]+/i)?.[0].replace(/[.,;)]+$/, '');
+  if (reference) input.evidenceUrl = reference;
 
   if (values.attribution === 'permitted') {
     const credit = values.institutionName.trim() || values.contributorName.trim();
@@ -206,7 +211,7 @@ export function submissionCopy(
 ) {
   return {
     exportedAt: new Date().toISOString(),
-    note: 'Copy of the contribution exactly as entered. Until a reviewer says otherwise it is stored as received — unverified, pending review — and is not labelled historically verified.',
+    note: 'Copy of the contribution as entered. Publication does not verify historical accuracy.',
     receipt: receipt ?? undefined,
     fields: { ...values },
     attachments: filesMeta,
@@ -305,6 +310,8 @@ export async function submitContribution(
       : typeof data?.updatedAt === 'string'
         ? data.updatedAt
         : new Date().toISOString();
+  const reviews = Array.isArray(data?.reviews) ? data.reviews : [];
+  const lastReview = reviews[reviews.length - 1];
 
   return {
     ok: true,
@@ -312,7 +319,10 @@ export async function submitContribution(
       id,
       reference: typeof data?.reference === 'string' ? data.reference : id,
       // Never upgrade what the server said.
-      reviewStatus: 'pending_review',
+      reviewStatus: data?.status === 'approved' ? 'published'
+        : data?.status === 'request_changes' ? 'changes_requested' : 'pending_review',
+      reason: typeof lastReview?.reason === 'string' ? lastReview.reason : undefined,
+      storyId: typeof data?.storyId === 'string' ? data.storyId : undefined,
       verificationStatus: 'unverified',
       historicallyVerified: false,
       receivedAt: received,
