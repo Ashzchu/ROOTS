@@ -120,7 +120,8 @@ export default function ContributionForm() {
     values: ContributionValues;
     files: FileMeta[];
   } | null>(null);
-  const [serverError, setServerError] = useState<{ message: string } | null>(null);
+  const [serverError, setServerError] = useState<{ message: string; signIn: boolean } | null>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
 
   const formRef = useRef<HTMLFormElement>(null);
   const receiptRef = useRef<HTMLElement>(null);
@@ -144,6 +145,10 @@ export default function ContributionForm() {
   useEffect(() => {
     if (receipt) receiptRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [receipt]);
+
+  useEffect(() => {
+    if (serverError) errorRef.current?.scrollIntoView({ block: 'center' });
+  }, [serverError]);
 
   const errors: FieldErrors = useMemo(
     () => validateContribution(values, files),
@@ -206,7 +211,8 @@ export default function ContributionForm() {
     if (!result.ok) {
       // Nothing was received. The draft stays exactly where it is; the
       // banner says what happened and offers a downloadable copy.
-      setServerError({ message: result.message });
+      saveDraft(values);
+      setServerError({ message: result.message, signIn: result.code === 'AUTH_REQUIRED' });
       return;
     }
 
@@ -315,10 +321,15 @@ export default function ContributionForm() {
 
           {/* ---- server failure, honestly ---- */}
           {serverError && (
-            <div className="contribution__server-error" role="alert">
+            <div ref={errorRef} className="contribution__server-error" role="alert">
               <p className="contribution__server-error-title">This account was not sent</p>
               <p>{serverError.message}</p>
               <p className="contribution__server-error-actions">
+                {serverError.signIn && (
+                  <Link to="/sign-in?returnTo=contribute" className="btn btn--primary btn--md">
+                    Sign in and return to draft
+                  </Link>
+                )}
                 <button
                   type="button"
                   className="btn btn--secondary btn--md"
@@ -418,8 +429,7 @@ export default function ContributionForm() {
                 Where it belongs
               </h2>
               <p className="contribution__section-lede">
-                As specific as you can — the atlas keeps accounts at the level of the
-                village they were told in.
+                Enter the village or specific location. New places are reviewed with your account.
               </p>
 
               <div className="contribution__grid">

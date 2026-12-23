@@ -6,7 +6,7 @@ import {
   useState,
   type FormEvent,
 } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import DeskLamp from './DeskLamp';
 import {
   isAuthConfigured,
@@ -44,6 +44,9 @@ interface Status {
  */
 export default function AuthPage({ mode }: AuthPageProps) {
   const isSignUp = mode === 'sign-up';
+  const [params] = useSearchParams();
+  const returnToDraft = params.get('returnTo') === 'contribute';
+  const navigate = useNavigate();
   const formRef = useRef<HTMLFormElement>(null);
 
   // ---- Fields -------------------------------------------------------------
@@ -112,6 +115,10 @@ export default function AuthPage({ mode }: AuthPageProps) {
       setSubmitting(false);
 
       if (result.ok) {
+        if (returnToDraft) {
+          navigate('/contribute', { replace: true });
+          return;
+        }
         // Only reachable when a real backend is configured and returned a user.
         setStatus({
           tone: 'success',
@@ -130,6 +137,8 @@ export default function AuthPage({ mode }: AuthPageProps) {
       fieldErrors,
       fullName,
       isSignUp,
+      navigate,
+      returnToDraft,
       password,
       remember,
       submitting,
@@ -437,7 +446,7 @@ export default function AuthPage({ mode }: AuthPageProps) {
           <p className="auth__switch">
             {isSignUp ? 'Already have an account? ' : 'New to ROOTS? '}
             <Link
-              to={isSignUp ? '/sign-in' : '/sign-up'}
+              to={(isSignUp ? '/sign-in' : '/sign-up') + (returnToDraft ? '?returnTo=contribute' : '')}
               className="auth__switch-link"
             >
               {isSignUp ? 'Sign in' : 'Create an account'}

@@ -44,6 +44,7 @@ from sqlalchemy.orm import Session
 
 from . import categorise, db, library
 from .categorise import UNCATEGORISED
+from .contribution_places import Location, PROPOSED
 from .security import hash_password, hash_token, new_session_token, verify_password
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -200,11 +201,12 @@ def ticket_out(t: db.Request) -> dict:
 
 
 def published_corpus(session: Session) -> list[dict]:
-    corpus = []
-    for item in session.query(db.Item).all():
-        text = "\n\n".join(a.text for a in published_accounts(session, item.id))
-        corpus.append({"id": item.id, "title": item.title, "text": text, "category": item.category})
-    return corpus
+    texts = defaultdict(list)
+    for account in session.query(db.Account).filter_by(published=True).order_by(
+            db.Account.created_at, db.Account.id):
+        texts[account.item_id].append(account.text)
+    return [{"id": item.id, "title": item.title, "text": "\n\n".join(texts[item.id]),
+             "category": item.category} for item in session.query(db.Item)]
 
 
 def contribution_analysis(session: Session, c: db.Contribution) -> dict:
@@ -212,6 +214,7 @@ def contribution_analysis(session: Session, c: db.Contribution) -> dict:
 
 
 def contribution_detail(session: Session, c: db.Contribution) -> dict:
+    place = session.get(db.Place, c.place_id)
     reviews = (session.query(db.Review).filter_by(contribution_id=c.id)
                .order_by(db.Review.at).all())
     out = {
@@ -223,6 +226,8 @@ def contribution_detail(session: Session, c: db.Contribution) -> dict:
         "attribution": c.attribution, "evidenceUrl": c.evidence_url,
         "sensitive": bool(c.sensitive), "consent": bool(c.consent),
         "placeId": c.place_id, "storyId": c.story_id,
+        "location": {"id": place.id, "name": place.name, "district": place.district,
+                     "state": place.state, "country": place.country} if place else None,
         "createdAt": c.created_at, "updatedAt": c.updated_at,
         "reviews": [{"decision": r.decision, "at": r.at, "reason": r.reason} for r in reviews],
     }
@@ -345,7 +350,8 @@ def places(session: Session = Depends(get_session)):
         func.count(db.Item.category.distinct()),
     ).outerjoin(db.Item, db.Item.place_id == db.Place.id).outerjoin(
         db.Account, (db.Account.item_id == db.Item.id) & db.Account.published.is_(True)
-    ).group_by(db.Place.id).order_by(db.Place.country, db.Place.state, db.Place.name).all()
+    ).filter(db.Place.kind != PROPOSED).group_by(db.Place.id).order_by(
+        db.Place.country, db.Place.state, db.Place.name).all()
     return [place_out(place, items, accounts, categories) for place, items, accounts, categories in rows]
 
 
@@ -530,14 +536,15 @@ def report_account(account_id: str, body: ReportIn, request: Request,
 # --------------------------------------------------------------------------
 
 class ContributionIn(BaseModel):
-    placeId: str
+    placeId: str | None = None
+    location: Location | None = None
     storyId: str | None = None
     title: str = Field(min_length=2, max_length=120)
-    text: str = Field(min_length=20, max_length=6000)
+    text: str = Field(min_length=20, max_length=20030)
     category: str | None = None
     language: str
     sourceType: str = "unknown"
-    sourceLabel: str | None = Field(default=None, max_length=120)
+    sourceLabel: str | None = Field(default=None, max_length=500)
     evidenceUrl: str | None = Field(default=None, max_length=500)
     attribution: str | None = Field(default=None, max_length=120)
     attributionConsent: bool = False
@@ -545,10 +552,9 @@ class ContributionIn(BaseModel):
     sensitive: bool = False
     consent: bool = False
 
-    def validate(self, session: Session) -> db.Place:
-        place = session.get(db.Place, self.placeId)
-        if not place:
-            raise HTTPException(422, "Unknown place. Choose a place from the directory.")
+    def validate(self, session: Session, *, save_place: bool = False) -> str:
+        if bool(self.placeId) == bool(self.location):
+            raise HTTPException(422, "Choose a listed place or enter a location.")
         if self.sourceType not in SOURCE_TYPES:
             raise HTTPException(422, "Unknown source type.")
         if not LANGUAGE_RE.match(self.language or ""):
@@ -561,15 +567,22 @@ class ContributionIn(BaseModel):
             raise HTTPException(422, "Consent to store the account is required.")
         if self.evidenceUrl and not self.evidenceUrl.startswith(("http://", "https://")):
             raise HTTPException(422, "Public reference must be a web address.")
+        if self.location:
+            place_id = self.location.resolve(session, save=save_place)
+        else:
+            place = session.get(db.Place, self.placeId)
+            if not place or place.kind == PROPOSED:
+                raise HTTPException(422, "Choose a listed place or enter its location.")
+            place_id = place.id
         if self.storyId:
             target = session.get(db.Item, self.storyId)
-            if not target or target.place_id != self.placeId:
+            if not target or target.place_id != place_id:
                 raise HTTPException(422, "The chosen story is not at this place.")
-        return place
+        return place_id
 
 
-def _apply_input(c: db.Contribution, body: ContributionIn) -> None:
-    c.place_id = body.placeId
+def _apply_input(c: db.Contribution, body: ContributionIn, place_id: str) -> None:
+    c.place_id = place_id
     c.story_id = body.storyId or None
     c.title = body.title
     c.text = body.text
@@ -608,9 +621,9 @@ def analyze_contribution(body: ContributionIn, request: Request,
 def submit_contribution(body: ContributionIn, request: Request,
                         session: Session = Depends(get_session)):
     user = require_user(request, session)
-    body.validate(session)
+    place_id = body.validate(session, save_place=True)
     c = db.Contribution(author_id=user.id, status="pending")
-    _apply_input(c, body)
+    _apply_input(c, body, place_id)
     session.add(c)
     session.commit()
     session.refresh(c)
@@ -662,9 +675,9 @@ def replace_contribution(cid: str, body: ContributionIn, request: Request,
         raise HTTPException(403, "Only the contributor can revise this account.")
     if old.status == "approved":
         raise HTTPException(422, "An approved account cannot be replaced this way.")
-    body.validate(session)
+    place_id = body.validate(session, save_place=True)
     new = db.Contribution(author_id=user.id, status="pending", replaces_id=old.id)
-    _apply_input(new, body)
+    _apply_input(new, body, place_id)
     old.status = "withdrawn"
     session.add(new)
     session.commit()
@@ -722,6 +735,9 @@ def decide_contribution(cid: str, body: DecideIn, request: Request,
     if body.decision == "approve":
         if c.sensitive or c.visibility != "public" or not c.consent:
             raise HTTPException(422, "This account is not eligible for publication.")
+        place = session.get(db.Place, c.place_id)
+        if place and place.kind == PROPOSED:
+            place.kind = "Settlement"
         if body.storyId:
             item = session.get(db.Item, body.storyId)
             if not item or item.place_id != c.place_id:

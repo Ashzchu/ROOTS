@@ -159,6 +159,8 @@ async function contribute(box) {
     api.categories(),
     edit ? api.contribution(edit) : null,
   ]);
+  const proposed = old?.location && !places.some(p => p.id === old.placeId);
+  if (proposed) places.push(old.location);
   box.innerHTML = `<form class="panel stack story-form">
     <h2>${edit ? 'Revise your account' : 'Record an account'}</h2>
     ${edit ? '<p>Submitting this revision withdraws the original and sends the replacement for review.</p>' : ''}
@@ -233,6 +235,10 @@ async function contribute(box) {
   f.placeId.onchange = () => busy(null, () => destinations());
   await destinations(old?.storyId || query.get('story'));
   onSubmit(form, async (data, b) => {
+    if (proposed && data.placeId === old.placeId) {
+      data.location = old.location;
+      delete data.placeId;
+    }
     for (const k of ['sensitive', 'consent', 'attributionConsent']) data[k] = f[k].checked;
     data.visibility = f.visibility.value;
     if (b?.id === 'analyze') {
@@ -295,7 +301,7 @@ async function records(box, review) {
         page.items
           .map(
             (a) => `<button class="record" type="button"><span class="badge">${words(a.status)}</span>
-        <span><strong>${esc(a.title)}</strong><small>${esc(names.get(a.placeId))} · ${esc(a.language)} · ${date(a.updatedAt)}</small></span>
+        <span><strong>${esc(a.title)}</strong><small>${esc(names.get(a.placeId) || 'Proposed location')} · ${esc(a.language)} · ${date(a.updatedAt)}</small></span>
         <span>Open →</span></button>`,
           )
           .join('') ||
@@ -332,7 +338,9 @@ async function detail(key, review, refresh, ticket = null) {
   const targets = canPublish ? await stories({ placeId: a.placeId }) : [];
   const modal =
     dialog(`<div class="stack"><div class="eyebrow">${words(a.status)} · ${esc(a.visibility)} · ${esc(a.language)}</div>
-    <h2>${esc(a.title)}</h2><p dir="auto" class="original">${esc(a.text)}</p>
+    <h2>${esc(a.title)}</h2>
+    ${a.location ? '<small>' + esc([a.location.name, a.location.district, a.location.state, a.location.country].filter(Boolean).join(', ')) + '</small>' : ''}
+    <p dir="auto" class="original">${esc(a.text)}</p>
     <small>${esc(a.category)} · ${words(a.sourceType)} · ${esc(a.sourceLabel || 'No private label')} · ${esc(a.attribution || 'Anonymous')}</small>
     ${reference(a.evidenceUrl)}
     ${review ? analysis(a) : ''}
