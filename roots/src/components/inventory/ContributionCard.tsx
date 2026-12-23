@@ -83,13 +83,13 @@ export default function ContributionCard({ story }: ContributionCardProps) {
             />
           </svg>
         </Link>
-        <Link
+        {story.locationPrecision !== 'unmapped' && <Link
           to={`/explore?story=${story.id}`}
           className="contribution-card__atlas"
           aria-label={`Show ${story.title} on the atlas`}
         >
           View on the atlas
-        </Link>
+        </Link>}
       </p>
     </article>
   );

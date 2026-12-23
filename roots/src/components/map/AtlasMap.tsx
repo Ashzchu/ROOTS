@@ -8,6 +8,9 @@ import { markerSvg } from '../../map/markerSvg';
 import { countryLabelPoints, stateLabelPoints } from '../../map/labelPoints';
 import './AtlasMap.css';
 
+const htmlEntities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
+const escapeText = (value: string) => value.replace(/[&<>]/g, ch => htmlEntities[ch]);
+
 /** World → country → state → district → village. */
 export type DrillLevel = 'world' | 'country' | 'state' | 'district' | 'village';
 
@@ -209,7 +212,7 @@ export default function AtlasMap({
 
     L.control
       .attribution({ prefix: false, position: 'bottomleft' })
-      .addAttribution('Boundaries: Natural Earth · Drawing: ROOTS')
+      .addAttribution('Boundaries: Natural Earth · District locations: <a href="https://www.geoboundaries.org/" target="_blank" rel="noopener noreferrer">geoBoundaries</a> · Drawing: ROOTS')
       .addTo(map);
 
     setZoomLevel(map.getZoom());
@@ -428,7 +431,7 @@ export default function AtlasMap({
             keyboard: false,
             icon: L.divIcon({
               className: 'atlas-label atlas-label--country',
-              html: `<span>${name}</span>`,
+              html: `<span>${escapeText(name)}</span>`,
               iconSize: [0, 0],
             }),
           }),
@@ -450,7 +453,7 @@ export default function AtlasMap({
             keyboard: false,
             icon: L.divIcon({
               className: 'atlas-label atlas-label--state',
-              html: `<span>${s.state}</span>`,
+              html: `<span>${escapeText(s.state)}</span>`,
               iconSize: [0, 0],
             }),
           }),
@@ -520,7 +523,7 @@ export default function AtlasMap({
           zIndexOffset: -50,
           icon: L.divIcon({
             className: `atlas-district${active ? ' atlas-district--active' : ''}`,
-            html: `<button class="atlas-district__name" type="button">${district}</button>`,
+            html: `<button class="atlas-district__name" type="button">${escapeText(district)}</button>`,
             iconSize: [0, 0],
             iconAnchor: [0, 0],
           }),
@@ -567,10 +570,11 @@ export default function AtlasMap({
 
     for (const story of visible) {
       const cat = categoryById[story.category];
+      const label = story.locationPrecision === 'district' ? story.district : story.village;
 
       const icon = L.divIcon({
         className: 'atlas-pin',
-        html: `<span class="atlas-pin__halo"></span><span class="atlas-pin__art">${markerSvg(cat, size)}</span><span class="atlas-pin__village">${story.village}</span>`,
+        html: `<span class="atlas-pin__halo"></span><span class="atlas-pin__art">${markerSvg(cat, size)}</span><span class="atlas-pin__village">${escapeText(label)}</span>`,
         iconSize: [size, size],
         iconAnchor: [size / 2, size / 2],
       });
@@ -580,7 +584,7 @@ export default function AtlasMap({
         riseOnHover: true,
         zIndexOffset: 100,
         keyboard: false,
-        title: `${story.village} — ${story.title}`,
+        title: `${label} — ${story.title}${story.locationPrecision === 'district' ? ' (approximate district location)' : ''}`,
       });
 
       // Leaflet builds the icon element only once the marker is on the map, so

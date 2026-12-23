@@ -33,6 +33,7 @@ import type { StoryRecord } from '../mock/atlas';
 import type { CategoryId } from '../map/categories';
 import { apiConfig } from '../config/apiConfig';
 import { apiGet, ApiError } from './apiClient';
+import { districtLocation } from '../map/districtLocation';
 import type {
   BackendItemDetail,
   BackendStoryGraph,
@@ -142,6 +143,10 @@ function languageName(code: string | undefined): string {
 const KNOWN_CONTRIBUTOR_IDS = new Set(mockAtlas.contributors.map((c) => c.id));
 
 function toStoryRecord(detail: BackendItemDetail & { relatedIds: string[] }): StoryRecord {
+  const exact = detail.latitude != null && detail.longitude != null &&
+    Number.isFinite(detail.latitude) && Number.isFinite(detail.longitude) &&
+    Math.abs(detail.latitude) <= 90 && Math.abs(detail.longitude) <= 180;
+  const district = districtLocation(detail.country, detail.state, detail.district ?? '', detail.place);
   const accounts = detail.accounts ?? [];
   const [first, ...rest] = accounts;
   const meta = detail.contributors ?? [];
@@ -154,10 +159,11 @@ function toStoryRecord(detail: BackendItemDetail & { relatedIds: string[] }): St
     category: BACKEND_TO_FRONTEND_CATEGORY[detail.category] ?? 'folklore',
     country: detail.country,
     state: detail.state,
-    district: detail.district ?? '',
+    district: district?.district ?? detail.district ?? '',
     village: detail.place,
-    lat: detail.latitude ?? 0,
-    lng: detail.longitude ?? 0,
+    locationPrecision: exact ? 'exact' : district ? 'district' : 'unmapped',
+    lat: exact ? detail.latitude! : district?.lat ?? 0,
+    lng: exact ? detail.longitude! : district?.lng ?? 0,
     language: languageName(first?.language) || detail.language || '',
     summary: detail.excerpt ?? '',
     entry: first ? first.text.split('\n\n').filter((p) => p.trim().length > 0) : [],

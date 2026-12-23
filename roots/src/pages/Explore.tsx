@@ -39,6 +39,10 @@ export default function Explore() {
   );
 
   const selected = state.selectedStoryId ? getStory(state.selectedStoryId) ?? null : null;
+  const mappedStories = useMemo(
+    () => stories.filter(story => story.locationPrecision !== 'unmapped'),
+    [catalogueVersion],
+  );
 
   const highlightTimer = useRef<number | null>(null);
 
@@ -73,15 +77,17 @@ export default function Explore() {
      string (/explore?country=India&state=Kerala) opens that place. */
   useEffect(() => {
     hydrateFromParams(searchParams);
-
-    const id = searchParams.get('story');
-    if (id) {
-      const story = stories.find((s) => s.id === id);
-      if (story) openStoryFromMap(story);
-    }
     // Only on first mount; later navigation is driven by the UI.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const id = searchParams.get('story');
+    if (id) {
+      const story = mappedStories.find(record => record.id === id);
+      if (story) openStoryFromMap(story);
+    }
+  }, [mappedStories, openStoryFromMap, searchParams]);
 
   const openEntry = useCallback(
     (story: StoryRecord) => navigate(`/story/${story.id}`),
@@ -113,7 +119,7 @@ export default function Explore() {
       <div className="page explore__layout">
         <div className="explore__mapwrap">
           <AtlasMap
-            stories={stories}
+            stories={mappedStories}
             activeCategories={activeCategories}
             path={state.path}
             onPathChange={onPathChange}

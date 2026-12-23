@@ -90,9 +90,11 @@ export default function StoryEntry() {
           </dd>
         </div>
         <div>
-          <dt>Coordinates</dt>
+          <dt>Map location</dt>
           <dd>
-            {story.lat.toFixed(4)}, {story.lng.toFixed(4)}
+            {story.locationPrecision === 'unmapped' ? 'Unmapped'
+              : story.locationPrecision === 'district' ? `${story.district} · Approximate district location`
+              : `${story.lat.toFixed(4)}, ${story.lng.toFixed(4)}`}
           </dd>
         </div>
         <div>
@@ -155,13 +157,13 @@ export default function StoryEntry() {
       </section>
 
       <div className="entry__actions">
-        <button
+        {story.locationPrecision !== 'unmapped' && <button
           type="button"
           className="btn btn--primary btn--md"
           onClick={() => navigate(`/explore?story=${story.id}`)}
         >
           Show on the atlas
-        </button>
+        </button>}
         <Link to="/contribute" className="entry__link">
           Add your own account
         </Link>

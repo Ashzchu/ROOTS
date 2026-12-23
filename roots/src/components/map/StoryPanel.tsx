@@ -75,7 +75,8 @@ export default function StoryPanel({ story, onClose, onOpenEntry }: StoryPanelPr
       </h2>
 
       <p className="story-panel__place">
-        {story.village} · {story.district} · {story.state}, {story.country}
+        {[...new Set([story.village, story.district, story.state, story.country].filter(Boolean))].join(' · ')}
+        {story.locationPrecision === 'district' && ' · Approximate district location'}
       </p>
 
       <p className="story-panel__summary">{story.summary}</p>
