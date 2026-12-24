@@ -68,7 +68,7 @@ export function placeLabel(story: StoryRecord) {
     .filter(part => part && part !== '—').join(' · ');
 }
 
-// Only readers requesting a specific book fetch its full text on the Library page.
+// Direct links can open an imported story without loading the whole Library.
 export function useStory(id?: string | null) {
   useFolkloreVersion();
   const [failedId, setFailedId] = useState<string>();
@@ -301,7 +301,16 @@ async function fetchCatalogue<T>(filters: Record<string, string | number | boole
     }
     query.set('limit', '100');
     query.set('offset', String(collected.length));
-    const result = await apiGet<{ items: T[]; total: number }>(`/api/items?${query.toString()}`, { timeoutMs: 60000 });
+    // Retry only the interrupted read, keeping the pages already received.
+    const readPage = () => apiGet<{ items: T[]; total: number }>(
+      `/api/items?${query.toString()}`, { timeoutMs: 60000 },
+    );
+    const result = await readPage().catch(async (error: unknown) => {
+      if (!(error instanceof ApiError) ||
+          (error.code !== 'NETWORK' && (error.status ?? 0) < 500)) throw error;
+      await new Promise(resolve => window.setTimeout(resolve, 650));
+      return readPage();
+    });
     collected.push(...result.items);
     if (!result.items.length || collected.length >= result.total) break;
   }
