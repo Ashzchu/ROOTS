@@ -212,7 +212,7 @@ export default function AtlasMap({
 
     L.control
       .attribution({ prefix: false, position: 'bottomleft' })
-      .addAttribution('Boundaries: Natural Earth · District locations: <a href="https://www.geoboundaries.org/" target="_blank" rel="noopener noreferrer">geoBoundaries</a> · Drawing: ROOTS')
+      .addAttribution('Boundaries: Natural Earth · District locations: <a href="https://www.geoboundaries.org/" target="_blank" rel="noopener noreferrer">geoBoundaries</a> · Places: <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a> · Drawing: ROOTS')
       .addTo(map);
 
     setZoomLevel(map.getZoom());
@@ -570,7 +570,7 @@ export default function AtlasMap({
 
     for (const story of visible) {
       const cat = categoryById[story.category];
-      const label = story.locationPrecision === 'district' ? story.district : story.village;
+      const label = story.mapLabel || (story.locationPrecision === 'district' ? story.district : story.village);
 
       const icon = L.divIcon({
         className: 'atlas-pin',
@@ -584,7 +584,7 @@ export default function AtlasMap({
         riseOnHover: true,
         zIndexOffset: 100,
         keyboard: false,
-        title: `${label} — ${story.title}${story.locationPrecision === 'district' ? ' (approximate district location)' : ''}`,
+        title: `${label} — ${story.title}${story.locationPrecision === 'district' ? ' (approximate district location)' : story.locationPrecision === 'nearby' ? ' (nearby city)' : ''}`,
       });
 
       // Leaflet builds the icon element only once the marker is on the map, so
@@ -603,7 +603,7 @@ export default function AtlasMap({
 
       // Hover: village name and story title.
       marker.bindTooltip(
-        `<span class="atlas-tip__village">${story.village}</span><span class="atlas-tip__title">${story.title}</span>`,
+        `<span class="atlas-tip__village">${escapeText(story.village)}</span><span class="atlas-tip__title">${escapeText(story.title)}</span>`,
         {
           direction: 'top',
           offset: [0, -18],

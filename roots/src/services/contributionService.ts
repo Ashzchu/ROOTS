@@ -133,7 +133,7 @@ function sourceTypeFor(basis: ContributionValues['accountBasis']): BackendSource
 }
 
 interface BackendContributionInput {
-  location: { name: string; district: string; state: string; country: string };
+  location: { mapId?: number; name: string; district: string; state: string; country: string };
   title: string;
   text: string;
   category: string;
@@ -159,7 +159,7 @@ const FRONTEND_TO_BACKEND_CATEGORY: Record<string, string> = {
   oral: 'oral-histories',
 };
 
-function toBackendInput(values: ContributionValues): BackendContributionInput {
+function toBackendInput(values: ContributionValues, mapId?: number): BackendContributionInput {
   const translation = values.translatedVersion.trim();
   const text = translation
     ? `${values.description}\n\n— Translated version —\n${values.translatedVersion}`
@@ -168,6 +168,7 @@ function toBackendInput(values: ContributionValues): BackendContributionInput {
   const input: BackendContributionInput = {
     location: {
       name: values.village,
+      mapId,
       district: values.district,
       state: values.state,
       country: values.country,
@@ -253,6 +254,7 @@ function hasAttachments(files: FilesByField): boolean {
 export async function submitContribution(
   values: ContributionValues,
   files: FilesByField,
+  mapId?: number,
 ): Promise<SubmitResult> {
   if (!apiConfig.isConfigured) {
     return { ok: false, code: 'NOT_CONFIGURED', message: MESSAGES.NOT_CONFIGURED };
@@ -269,7 +271,7 @@ export async function submitContribution(
   try {
     response = await apiFetch('/api/contributions', {
       method: 'POST',
-      json: toBackendInput(values),
+      json: toBackendInput(values, mapId),
       timeoutMs: 60_000,
     });
   } catch (err) {

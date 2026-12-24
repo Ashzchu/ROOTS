@@ -29,6 +29,8 @@ import {
   type SubmissionReceipt,
 } from '../../services/contributionService';
 import { clearDraft, hasDraftContent, loadDraft, saveDraft } from '../../contributions/draft';
+import { useAtlasLocation } from './AtlasLocation';
+import { apiGet } from '../../services/apiClient';
 import FileField from './FileField';
 import SubmissionPreview from './SubmissionPreview';
 import './ContributionForm.css';
@@ -96,6 +98,8 @@ function Field({ id, label, optional, hint, error, children, className = '' }: F
 
 export default function ContributionForm() {
   const catalogueVersion = useFolkloreVersion();
+  const [countries, setCountries] = useState<string[]>();
+  useEffect(() => { void apiGet<string[]>('/api/atlas/countries').then(setCountries).catch(() => {}); }, []);
   const countrySuggestions = useMemo(
     () => [...new Set(stories.map((story) => story.country))].sort(),
     [catalogueVersion],
@@ -105,6 +109,7 @@ export default function ContributionForm() {
     [catalogueVersion],
   );
   const [values, setValues] = useState<ContributionValues>(() => loadDraft()?.values ?? EMPTY_VALUES);
+  const atlas = useAtlasLocation(values);
   const [files, setFiles] = useState<FilesByField>(EMPTY_FILES);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
@@ -204,8 +209,14 @@ export default function ContributionForm() {
       return;
     }
 
+    if (atlas.needsChoice) {
+      const panel = document.getElementById('contribution-map');
+      panel?.focus();
+      panel?.scrollIntoView({ block: 'center' });
+      return;
+    }
     setSubmitting(true);
-    const result = await submitContribution(values, files);
+    const result = await submitContribution(values, files, atlas.mapId);
     setSubmitting(false);
 
     if (!result.ok) {
@@ -438,7 +449,7 @@ export default function ContributionForm() {
                 Where it belongs
               </h2>
               <p className="contribution__section-lede">
-                Enter the village or specific location. New places are reviewed with your account.
+                Enter a city or district to place your account on the Atlas. You can also name a smaller locality.
               </p>
 
               <div className="contribution__grid">
@@ -446,7 +457,7 @@ export default function ContributionForm() {
                   id="contribution-country"
                   label="Country"
                   error={showError('country')}
-                  hint="Suggestions cover the countries already in the archive; type any country."
+                  hint="Start typing to find your country."
                 >
                   <input
                     id="contribution-country"
@@ -460,7 +471,7 @@ export default function ContributionForm() {
                     onChange={(e) => update('country', e.target.value)}
                   />
                   <datalist id="contribution-countries">
-                    {countrySuggestions.map((c) => (
+                    {(countries ?? countrySuggestions).map((c) => (
                       <option key={c} value={c} />
                     ))}
                   </datalist>
@@ -503,9 +514,10 @@ export default function ContributionForm() {
 
                 <Field
                   id="contribution-village"
-                  label="Village or specific location"
+                  label="City, village or locality"
+                  optional={Boolean(values.district.trim())}
                   error={showError('village')}
-                  hint="A neighbourhood, a grove, a bend in the river — whatever pinpoints it."
+                  hint="Keep the original place name here, even if the pin uses a nearby city."
                 >
                   <input
                     id="contribution-village"
@@ -518,6 +530,7 @@ export default function ContributionForm() {
                   />
                 </Field>
               </div>
+              {atlas.panel}
             </section>
 
             {/* ---------- 3 · The account itself ---------- */}

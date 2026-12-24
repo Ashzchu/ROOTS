@@ -231,8 +231,7 @@ export function validateContribution(
   if (t(values.state).length > 80) errors.state = 'Keep the state or province within 80 characters.';
   if (t(values.district).length > 80) errors.district = 'Keep the district within 80 characters.';
 
-  if (!t(values.village)) errors.village = 'Name the village or specific location.';
-  else if (t(values.village).length < 2) errors.village = 'Name the place with at least 2 characters.';
+  if (!t(values.village) && !t(values.district)) errors.village = 'Enter a city, village or district.';
   else if (t(values.village).length > 120) errors.village = 'Keep the location within 120 characters.';
 
   if (!t(values.description)) {

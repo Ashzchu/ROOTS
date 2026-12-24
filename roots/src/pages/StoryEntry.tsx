@@ -93,7 +93,9 @@ export default function StoryEntry() {
           <dt>Map location</dt>
           <dd>
             {story.locationPrecision === 'unmapped' ? 'Unmapped'
-              : story.locationPrecision === 'district' ? `${story.district} · Approximate district location`
+              : story.locationPrecision === 'district' ? `${story.mapLabel || story.district} · Approximate district location`
+              : story.locationPrecision === 'nearby' ? `Near ${story.mapLabel} · Approximate location`
+              : story.locationPrecision === 'city' ? `${story.mapLabel} · City location`
               : `${story.lat.toFixed(4)}, ${story.lng.toFixed(4)}`}
           </dd>
         </div>

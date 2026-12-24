@@ -45,6 +45,7 @@ from sqlalchemy.orm import Session
 
 from . import categorise, db, library
 from .automatic_review import review_reason
+from . import gazetteer
 from .categorise import UNCATEGORISED
 from .contribution_places import Location, PROPOSED
 from .security import hash_password, hash_token, new_session_token, verify_password
@@ -151,7 +152,7 @@ def place_out(p: db.Place, items: int, accounts: int, categories: int) -> dict:
         "district": p.district, "state": p.state, "country": p.country,
         "summary": p.summary, "count": items, "accounts": accounts,
         "categoryCount": categories, "gap": items == 0,
-        "latitude": p.latitude, "longitude": p.longitude,
+        **gazetteer.coordinates(p),
     }
 
 
@@ -181,7 +182,7 @@ def item_detail_out(item: db.Item, place: db.Place | None, accounts: list[db.Acc
         "place": place.name if place else "", "district": place.district if place else "",
         "state": place.state if place else "",
         "country": place.country if place else "", "placeId": item.place_id,
-        "latitude": place.latitude if place else None, "longitude": place.longitude if place else None,
+        **gazetteer.coordinates(place),
         "year": item.year, "support": support_for(accounts, item.corroborated),
         "accounts": [account_out(a) for a in accounts],
         "contributors": contributors,
@@ -229,7 +230,7 @@ def contribution_detail(session: Session, c: db.Contribution, *, include_analysi
         "sensitive": bool(c.sensitive), "consent": bool(c.consent),
         "placeId": c.place_id, "storyId": c.story_id,
         "location": {"id": place.id, "name": place.name, "district": place.district,
-                     "state": place.state, "country": place.country} if place else None,
+                     "state": place.state, "country": place.country, **gazetteer.coordinates(place)} if place else None,
         "createdAt": c.created_at, "updatedAt": c.updated_at,
         "reviews": [{"decision": r.decision, "at": r.at, "reason": r.reason, "automatic": r.steward_id is None} for r in reviews],
     }
@@ -344,6 +345,21 @@ def me(request: Request, session: Session = Depends(get_session)):
 @app.get("/api/health")
 def health(session: Session = Depends(get_session)):
     return {"database": db.provider_name(), "demo": DEMO, "encoder": "lexical"}
+
+
+@app.get("/api/atlas/countries")
+def atlas_countries():
+    return sorted(name for name, iso in gazetteer.countries().values())
+
+
+@app.post("/api/atlas/resolve")
+def atlas_resolve(body: Location):
+    return gazetteer.lookup(body.country, body.state, body.district, body.name)
+
+
+@app.get("/api/atlas/cities")
+def atlas_cities(country: str = Query(max_length=80), q: str = Query(min_length=1, max_length=120)):
+    return gazetteer.search(country, q)
 
 
 @app.get("/api/places")

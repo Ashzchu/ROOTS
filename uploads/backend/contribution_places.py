@@ -4,7 +4,8 @@ import json
 import unicodedata
 
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from fastapi import HTTPException
+from . import gazetteer
 from sqlalchemy.dialects.sqlite import insert
 
 from . import db
@@ -17,7 +18,8 @@ def normalized(value: str) -> str:
 
 
 class Location(BaseModel):
-    name: str = Field(min_length=2, max_length=120)
+    name: str = Field(default="", max_length=120)
+    mapId: int | None = Field(default=None, ge=-2147483648, le=2147483647)
     district: str = Field(default="", max_length=80)
     state: str = Field(default="", max_length=80)
     country: str = Field(min_length=2, max_length=80)
@@ -28,18 +30,30 @@ class Location(BaseModel):
         return " ".join(value.split()) if isinstance(value, str) else value
 
     def resolve(self, session, *, save: bool) -> str:
-        fields = self.model_dump()
+        if not self.name and not self.district:
+            raise HTTPException(422, "Enter your city, locality or district.")
+        result = gazetteer.lookup(self.country, self.state, self.district, self.name)
+        match = result.get("match")
+        if self.mapId is not None:
+            selected = gazetteer.by_id(self.mapId)
+            if not selected or gazetteer.country_keys().get(gazetteer.key(self.country)) != gazetteer.country_keys().get(gazetteer.key(selected["country"])):
+                raise HTTPException(422, "Choose a listed city in the same country.")
+            if selected in result["choices"]:
+                match = selected
+            elif selected["precision"] == "city" and not match:
+                match = dict(selected, precision="nearby")
+            else:
+                raise HTTPException(422, "Check the map location again.")
+        if not match:
+            raise HTTPException(422, "Check your country and choose the nearest listed city. Keep the original place in your contribution.")
+        fields = self.model_dump(exclude={"mapId"})
+        fields["name"] = self.name or self.district
+        fields["country"] = match["country"]
         key = {k: normalized(v) for k, v in fields.items()}
-        # Require agreement on every supplied field. Never guess between namesakes.
-        known = session.scalars(select(db.Place).where(db.Place.kind != PROPOSED))
-        matches = [p.id for p in known if all(
-            not value or normalized(getattr(p, field)) == value for field, value in key.items()
-        )]
-        if len(matches) == 1:
-            return matches[0]
-
+        fields.update(latitude=match["latitude"], longitude=match["longitude"])
+        # Include the selected point so one contributor cannot move another's pin.
         encoded = json.dumps(key, sort_keys=True).encode()
-        place_id = "submitted-" + hashlib.sha256(encoded).hexdigest()
+        place_id = f"atlas:{match['precision']}:{match['id']}:" + hashlib.sha256(encoded).hexdigest()
         if save:
             if session.get_bind().dialect.name == "postgresql":
                 from sqlalchemy.dialects.postgresql import insert as upsert

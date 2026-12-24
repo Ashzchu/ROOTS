@@ -561,3 +561,19 @@
     transition: none;
   }
 }
+
+.atlas-match { margin: 1rem 0 0; scroll-margin-top: 7rem; overflow-wrap: anywhere; }
+.atlas-match p { margin: .65rem 0; }
+.atlas-choice {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  padding: .7rem .4rem;
+  color: var(--earth-deep);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--hairline-strong);
+  cursor: pointer;
+}
+.atlas-choice:hover, .atlas-choice:focus-visible { background: rgba(154, 106, 62, .12); }

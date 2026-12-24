@@ -1,0 +1,7 @@
+# ROOTS Atlas directory
+
+The read-only world.db is a derived SQLite index of [GeoNames](https://www.geonames.org/) data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with Indian district points from [geoBoundaries](../../roots/src/map/indiaDistrictPoints.md). The index contains public geographic data only. No contribution is sent to a geocoding provider.
+
+To regenerate, download cities500.zip, admin1CodesASCII.txt, admin2Codes.txt and countryInfo.txt from the [GeoNames dump](https://download.geonames.org/export/dump/) into .cache/world and run `python uploads/scripts/build_gazetteer.py .cache/world` from the repository root. The script normalizes names, includes selected alternate spellings and associates cities with first and second-level divisions. District pins use an Indian boundary point when available, otherwise a listed administrative seat or the most populous indexed settlement in that division. These are approximate references. Divisions with no representative point are omitted.
+
+The form requests a lookup by country and locality or district. An ambiguous result must be resolved by the contributor. If a locality is missing, the contributor identifies a nearby listed city in the same country. The server checks the selected ID and persists the coordinates on the linked Place with the original place text. Previously submitted places without coordinates use a read-time match. A city marker represents the settlement, never a contributor's device location.

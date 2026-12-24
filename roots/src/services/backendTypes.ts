@@ -117,6 +117,8 @@ export interface BackendItemDetail {
   district: string;
   state: string;
   country: string;
+  mapLabel?: string;
+  locationPrecision?: 'district' | 'city' | 'nearby';
   latitude?: number | null;
   longitude?: number | null;
   /** Editorial contributor metadata (seed items); absent for community items. */
