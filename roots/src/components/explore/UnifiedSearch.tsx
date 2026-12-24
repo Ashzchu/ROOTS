@@ -4,7 +4,7 @@ import { FACET_LABELS, groupHits, searchAll, type SearchHit } from '../../explor
 import { selectPlace, selectStory, setActiveCategories, setQuery } from '../../explore/store';
 import { categoryById } from '../../map/categories';
 import { markerSvg } from '../../map/markerSvg';
-import { getStory, useFolkloreVersion } from '../../services/folkloreService';
+import { getStory, useInventoryVersion } from '../../services/folkloreService';
 import './UnifiedSearch.css';
 
 interface UnifiedSearchProps {
@@ -14,7 +14,7 @@ interface UnifiedSearchProps {
   destination?: 'explore' | 'search';
   /** Called after a result is picked, for pages that want to react. */
   onPick?: (hit: SearchHit) => void;
-  /** Optional larger presentation. */
+  /** Larger, hero-sized variant for the Search page. */
   size?: 'default' | 'large';
   autoFocus?: boolean;
 }
@@ -35,7 +35,7 @@ export default function UnifiedSearch({
   size = 'default',
   autoFocus = false,
 }: UnifiedSearchProps) {
-  const catalogueVersion = useFolkloreVersion();
+  const { version: catalogueVersion } = useInventoryVersion();
   const navigate = useNavigate();
   const [query, setQueryLocal] = useState(initialQuery);
   const [open, setOpen] = useState(false);
@@ -74,6 +74,10 @@ export default function UnifiedSearch({
 
     if (hit.facet === 'title') {
       const story = getStory(hit.recordIds[0]);
+      if (story?.library || story?.locationPrecision === 'unmapped') {
+        navigate(`/story/${story.id}`);
+        return;
+      }
       if (story) selectStory(story, { highlight: true });
     } else if (hit.path) {
       selectPlace(hit.path);

@@ -21,7 +21,7 @@ interface CategoryCardProps {
 export default function CategoryCard({ summary, variant = 'full', to }: CategoryCardProps) {
   const { category, contributions, countries, places } = summary;
   const meta = INVENTORY_META[category.id];
-  const href = to ?? `/inventory/${category.id}#inventory-browser`;
+  const href = to ?? `/libraries?category=${category.id}#lib-shelves`;
 
   return (
     <Link

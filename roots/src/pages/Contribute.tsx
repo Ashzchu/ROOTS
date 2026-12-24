@@ -36,15 +36,14 @@ export default function Contribute() {
               stored as your statement, not as a verdict by ROOTS.
             </li>
             <li>
-              <strong>Automatic review</strong> — accounts that pass the checks appear in Inventory
+              <strong>Automatic review</strong> — accounts that pass the checks appear in the Library
               as unverified. If changes are needed, ROOTS explains what to revise.
             </li>
           </ul>
 
           <p className="contribute__crosslink">
             Already in the archive?{' '}
-            <Link to="/inventory">Browse the Cultural Inventory</Link> or{' '}
-            <Link to="/explore">search it</Link> before adding something new.
+            <Link to="/libraries#lib-shelves">Search the Library</Link> before adding something new.
           </p>
         </header>
 

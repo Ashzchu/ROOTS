@@ -322,8 +322,8 @@ export default function ContributionForm() {
                 >
                   Download your copy
                 </button>
-                <Link to="/inventory" className="btn btn--secondary btn--md">
-                  Browse the Cultural Inventory
+                <Link to="/libraries#lib-shelves" className="btn btn--secondary btn--md">
+                  Browse the Library
                 </Link>
                 <button
                   type="button"

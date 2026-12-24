@@ -5,7 +5,7 @@
  * story data, it only narrows it.
  */
 
-import { stories, type StoryRecord } from '../services/folkloreService';
+import { inventoryRecords as stories, type StoryRecord } from '../services/folkloreService';
 import { categories, categoryById, type Category, type CategoryId } from '../map/categories';
 import { versionCount } from '../explore/relations';
 
@@ -113,6 +113,7 @@ function countOptions(records: StoryRecord[], pick: (s: StoryRecord) => string):
   const counts = new Map<string, number>();
   for (const r of records) {
     const value = pick(r);
+    if (!value || value === '—') continue;
     counts.set(value, (counts.get(value) ?? 0) + 1);
   }
   return [...counts.entries()]

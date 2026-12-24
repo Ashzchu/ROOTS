@@ -1,5 +1,5 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { getStory, stories, useFolkloreVersion } from '../services/folkloreService';
+import { placeLabel, stories, useStory } from '../services/folkloreService';
 import {
   namedContributors,
   relatedStories,
@@ -17,10 +17,10 @@ import './StoryEntry.css';
  * the entry can never disagree about a story.
  */
 export default function StoryEntry() {
-  useFolkloreVersion();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const story = id ? getStory(id) : undefined;
+  const { story, loading } = useStory(id);
+  if (loading) return <p className="page entry" role="status">Opening contribution…</p>;
 
   if (!story) {
     return (
@@ -63,7 +63,7 @@ export default function StoryEntry() {
       </h1>
 
       <p className="entry__place">
-        {story.village} · {story.district} · {story.state}, {story.country}
+        {placeLabel(story)}
       </p>
 
       <p className="entry__summary">{story.summary}</p>
@@ -84,19 +84,19 @@ export default function StoryEntry() {
         <div>
           <dt>Category</dt>
           <dd>
-            <Link to={`/inventory/${story.category}`} className="entry__category-link">
+            <Link to={`/libraries?category=${story.category}#lib-shelves`} className="entry__category-link">
               {cat.label}
             </Link>
           </dd>
         </div>
         <div>
-          <dt>Map location</dt>
+          <dt>{story.library ? 'Type' : 'Map location'}</dt>
           <dd>
-            {story.locationPrecision === 'unmapped' ? 'Unmapped'
+            {story.library?.type ?? (story.locationPrecision === 'unmapped' ? 'Unmapped'
               : story.locationPrecision === 'district' ? `${story.mapLabel || story.district} · Approximate district location`
               : story.locationPrecision === 'nearby' ? `Near ${story.mapLabel} · Approximate location`
               : story.locationPrecision === 'city' ? `${story.mapLabel} · City location`
-              : `${story.lat.toFixed(4)}, ${story.lng.toFixed(4)}`}
+              : `${story.lat.toFixed(4)}, ${story.lng.toFixed(4)}`)}
           </dd>
         </div>
         <div>
@@ -159,7 +159,14 @@ export default function StoryEntry() {
       </section>
 
       <div className="entry__actions">
-        {story.locationPrecision !== 'unmapped' && <button
+        {story.library?.reference && (
+          <a className="entry__link" target="_blank" rel="noopener noreferrer" href={story.library.reference}>
+            View reference ↗
+          </a>
+        )}
+        {story.library ? (
+          <Link className="btn btn--primary btn--md" to="/libraries#lib-shelves">Browse the Library</Link>
+        ) : story.locationPrecision !== 'unmapped' && <button
           type="button"
           className="btn btn--primary btn--md"
           onClick={() => navigate(`/explore?story=${story.id}`)}
@@ -198,8 +205,8 @@ export default function StoryEntry() {
             More in {cat.label}
           </h2>
           <p className="entry__shelf-link-wrap">
-            <Link to={`/inventory/${story.category}`} className="entry__shelf-link">
-              Browse the whole {cat.label} shelf in the Cultural Inventory →
+            <Link to={`/libraries?category=${story.category}#lib-shelves`} className="entry__shelf-link">
+              Browse the whole {cat.label} shelf in the Library →
             </Link>
           </p>
           <ul className="entry__related-list">

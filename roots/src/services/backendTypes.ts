@@ -108,6 +108,7 @@ export interface BackendItemListItem {
 
 /** Story detail from `GET /api/items/:id` [ui: reader]. */
 export interface BackendItemDetail {
+  library?: { zone: string; type: string; reference: string | null } | null;
   id: string;
   folio: string;
   category: string;

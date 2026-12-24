@@ -43,6 +43,8 @@ export interface StoryVersion {
 export interface StoryRecord {
   mapLabel?: string;
   locationPrecision?: 'exact' | 'district' | 'nearby' | 'city' | 'unmapped';
+  sourceUrl?: string;
+  library?: { zone: string; type: string; reference: string | null };
   automaticallyPublished?: boolean;
   id: string;
   title: string;

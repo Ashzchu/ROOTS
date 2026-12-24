@@ -26,6 +26,10 @@ export interface ResolvedContributor {
  * a template to leak.
  */
 export function namedContributors(story: StoryRecord): ResolvedContributor[] {
+  if (story.library) {
+    return [{ id: 'roots-library', name: 'ROOTS Library', kind: 'institution',
+      place: story.library.zone, credit: 'Editorial summary' }];
+  }
   if (story.attribution === 'withheld') return [];
   const out: ResolvedContributor[] = [];
   for (const id of story.contributors) {

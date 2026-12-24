@@ -43,7 +43,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from . import categorise, db, library
+from . import categorise, db, library, library_entries
 from .automatic_review import review_reason
 from . import gazetteer
 from .categorise import UNCATEGORISED
@@ -186,6 +186,7 @@ def item_detail_out(item: db.Item, place: db.Place | None, accounts: list[db.Acc
         "year": item.year, "support": support_for(accounts, item.corroborated),
         "accounts": [account_out(a) for a in accounts],
         "contributors": contributors,
+        "library": library_entries.metadata(item.id),
     }
 
 
@@ -411,22 +412,28 @@ def map_geojson(session: Session = Depends(get_session)):
 
 @app.get("/api/items")
 def items(q: str = "", category: str = "", language: str = "", country: str = "",
+          libraryOnly: bool | None = None,
           state: str = "", district: str = "", placeId: str = "",
           trending: bool = False, checkout: bool = False, detail: bool = False,
           limit: int = Query(24, ge=1, le=100), offset: int = Query(0, ge=0),
           session: Session = Depends(get_session)):
+    if libraryOnly is not False:
+        library_entries.publish(db.engine())
     query = session.query(db.Item)
+    if libraryOnly is not None:
+        imported = db.Item.id.startswith(library_entries.PREFIX)
+        query = query.filter(imported if libraryOnly else ~imported)
     if category:
         query = query.filter_by(category=category)
     if placeId:
         query = query.filter_by(place_id=placeId)
     if country or state or district:
-        place_ids = [p.id for p in session.query(db.Place).filter(
-            (db.Place.country == country) if country else db.Place.country != "",
-            (db.Place.state == state) if state else db.Place.state != "",
-            (db.Place.district == district) if district else db.Place.district != "",
-        ).all()]
-        query = query.filter(db.Item.place_id.in_(place_ids))
+        locations = select(db.Place.id)
+        for column, value in ((db.Place.country, country), (db.Place.state, state),
+                              (db.Place.district, district)):
+            if value:
+                locations = locations.where(column == value)
+        query = query.filter(db.Item.place_id.in_(locations))
     if language:
         query = query.filter(db.Item.id.in_(
             select(db.Account.item_id).where(db.Account.language == language, db.Account.published.is_(True))))
@@ -477,6 +484,8 @@ def items(q: str = "", category: str = "", language: str = "", country: str = ""
 
 
 def _get_item(session: Session, item_id: str) -> db.Item:
+    if item_id.startswith(library_entries.PREFIX):
+        library_entries.publish(db.engine())
     item = session.get(db.Item, item_id)
     if not item:
         raise HTTPException(404, "Story not found.")

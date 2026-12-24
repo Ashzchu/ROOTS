@@ -53,7 +53,7 @@ export function ForgotPassword() {
         </p>
         <p>
           When accounts open, password reset will be available from this
-          page. Until then, everything in ROOTS — the atlas, the inventory,
+          page. Until then, everything in ROOTS — the atlas,
           the library, and contributing a story — works without an account.
         </p>
       </div>
@@ -168,15 +168,6 @@ export function PrivacyPage() {
           published entry.
         </p>
 
-        <h2>Corroboration</h2>
-        <p>
-          The corroboration tool compares tellings you select. When it is
-          enabled, the texts of those tellings are sent to the configured AI
-          provider for analysis, and the results are shown as unverified
-          readings, not findings. When it is not enabled, the tool says so
-          and nothing is sent for analysis.
-        </p>
-
         <h2>On your device</h2>
         <p>
           Two things are saved only in this browser, on your device: an
@@ -187,9 +178,8 @@ export function PrivacyPage() {
 
         <h2>Tracking</h2>
         <p>
-          ROOTS does not set advertising or tracking cookies. The atlas, the
-          cultural inventory, and the library all work without an account and
-          without signing in.
+          ROOTS does not set advertising or tracking cookies. You can use
+          the atlas and the library without signing in.
         </p>
       </div>
       <div className="info-page__actions">

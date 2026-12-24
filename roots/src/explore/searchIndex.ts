@@ -7,7 +7,7 @@
  */
 
 import type { StoryRecord } from '../services/folkloreService';
-import { contributors, stories } from '../services/folkloreService';
+import { contributors, stories, inventoryRecords } from '../services/folkloreService';
 import { categories } from '../map/categories';
 import type { CategoryId } from '../map/categories';
 import type { DrillPath, PlaceLevel } from './drill';
@@ -162,7 +162,7 @@ function buildSearchIndex(): SearchEntry[] {
   };
 
   // --- titles ---
-  for (const s of stories) {
+  for (const s of inventoryRecords) {
     add({
       facet: 'title',
       label: s.title,
@@ -268,9 +268,9 @@ let indexedStories: StoryRecord[] | undefined;
 let entries: SearchEntry[] = [];
 
 function getSearchIndex(): SearchEntry[] {
-  if (indexedStories !== stories) {
+  if (indexedStories !== inventoryRecords) {
     entries = buildSearchIndex();
-    indexedStories = stories;
+    indexedStories = inventoryRecords;
   }
   return entries;
 }

@@ -27,7 +27,7 @@
  * - lat/lng <- place coordinates returned on the item detail.
  */
 
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import * as mockAtlas from '../mock/atlas';
 import type { StoryRecord } from '../mock/atlas';
 import type { CategoryId } from '../map/categories';
@@ -51,12 +51,61 @@ import type {
  * importer (pages, search index, dossier helpers) reads current data.
  */
 export let stories: StoryRecord[] = mockAtlas.stories;
+export let inventoryRecords = stories;
+const libraryRecords = new Map<string, StoryRecord>();
+let libraryLoaded = false;
+let inventoryRequest: Promise<void> | undefined;
 
 /** Countries present in the current dataset (recomputed on backend load). */
 export let storyCountries: string[] = Array.from(new Set(stories.map((s) => s.country)));
 
 export function getStory(id: string): StoryRecord | undefined {
-  return stories.find((s) => s.id === id);
+  return libraryRecords.get(id) ?? stories.find((s) => s.id === id);
+}
+
+export function placeLabel(story: StoryRecord) {
+  return [story.village, story.district, story.state, story.country]
+    .filter(part => part && part !== '—').join(' · ');
+}
+
+// Only readers requesting a specific book fetch its full text on the Library page.
+export function useStory(id?: string | null) {
+  useFolkloreVersion();
+  const [failedId, setFailedId] = useState<string>();
+  const story = id ? getStory(id) : undefined;
+  useEffect(() => {
+    setFailedId(undefined);
+    if (!id || story || !id.startsWith('library-')) return;
+    let active = true;
+    fetchStory(id).then(detail => {
+      if (!active) return;
+      if (!detail) return setFailedId(id);
+      libraryRecords.set(id, toStoryRecord({ ...detail, relatedIds: [] }));
+      notifyFolkloreChanged();
+    }).catch(() => { if (active) setFailedId(id); });
+    return () => { active = false; };
+  }, [id, story]);
+  return { story, loading: !!id?.startsWith('library-') && !story && failedId !== id };
+}
+
+export function useInventoryVersion(enabled = true) {
+  const version = useFolkloreVersion();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!enabled || !apiConfig.isConfigured) return;
+    void loadBackendFolklore().then(ok => { if (!ok) setFailed(true); });
+    inventoryRequest ??= fetchCatalogue<BackendItemDetail & { relatedIds: string[] }>(
+      { detail: true, libraryOnly: true },
+    ).then(items => {
+      libraryLoaded = true;
+      const imported = items.map(toStoryRecord);
+      for (const story of imported) libraryRecords.set(story.id, story);
+      inventoryRecords = [...stories, ...imported];
+      notifyFolkloreChanged();
+    });
+    inventoryRequest.catch(() => { inventoryRequest = undefined; setFailed(true); });
+  }, [enabled]);
+  return { version, failed, loading: apiConfig.isConfigured && !failed && (!libraryLoaded || !backendLoaded) };
 }
 
 export function storiesInCountry(country: string): StoryRecord[] {
@@ -146,7 +195,8 @@ function toStoryRecord(detail: BackendItemDetail & { relatedIds: string[] }): St
   const exact = detail.latitude != null && detail.longitude != null &&
     Number.isFinite(detail.latitude) && Number.isFinite(detail.longitude) &&
     Math.abs(detail.latitude) <= 90 && Math.abs(detail.longitude) <= 180;
-  const district = districtLocation(detail.country, detail.state, detail.district ?? '', detail.place);
+  const district = detail.library ? null :
+    districtLocation(detail.country, detail.state, detail.district ?? '', detail.place);
   const accounts = detail.accounts ?? [];
   const [first, ...rest] = accounts;
   const meta = detail.contributors ?? [];
@@ -154,6 +204,10 @@ function toStoryRecord(detail: BackendItemDetail & { relatedIds: string[] }): St
   const permitted = contributorIds.length > 0 || accounts.some((a) => a.attribution);
   return {
     id: detail.id,
+    library: detail.library ?? undefined,
+    sourceUrl: [detail.library?.reference, first?.evidenceUrl].find(
+      (url): url is string => !!url && /^https?:\/\//i.test(url),
+    ),
     automaticallyPublished: detail.folio.startsWith('Auto-'),
     title: detail.title,
     category: BACKEND_TO_FRONTEND_CATEGORY[detail.category] ?? 'folklore',
@@ -167,7 +221,8 @@ function toStoryRecord(detail: BackendItemDetail & { relatedIds: string[] }): St
     lng: exact ? detail.longitude! : district?.lng ?? 0,
     language: languageName(first?.language) || detail.language || '',
     summary: detail.excerpt ?? '',
-    entry: first ? first.text.split('\n\n').filter((p) => p.trim().length > 0) : [],
+    entry: first ? first.text.split('\n\n').filter((p, index) =>
+      p.trim().length > 0 && !(index === 0 && p.trim() === detail.excerpt?.trim())) : [],
     contributor:
       meta[0]?.name ?? accounts.find((a) => a.attribution)?.attribution ?? '',
     attribution: permitted ? 'permitted' : 'withheld',
@@ -192,8 +247,11 @@ export async function loadBackendFolklore(): Promise<boolean> {
   if (!loadPromise) {
     loadPromise = (async () => {
       try {
-        const details = await fetchCatalogue<BackendItemDetail & { relatedIds: string[] }>({ detail: true });
+        const details = await fetchCatalogue<BackendItemDetail & { relatedIds: string[] }>(
+          { detail: true, libraryOnly: 'false' },
+        );
         stories = details.map(toStoryRecord);
+        inventoryRecords = [...stories, ...inventoryRecords.filter(s => s.library)];
         storyCountries = Array.from(new Set(stories.map((s) => s.country)));
         backendLoaded = true;
         notifyFolkloreChanged();
@@ -243,7 +301,7 @@ async function fetchCatalogue<T>(filters: Record<string, string | number | boole
     }
     query.set('limit', '100');
     query.set('offset', String(collected.length));
-    const result = await apiGet<{ items: T[]; total: number }>(`/api/items?${query.toString()}`);
+    const result = await apiGet<{ items: T[]; total: number }>(`/api/items?${query.toString()}`, { timeoutMs: 60000 });
     collected.push(...result.items);
     if (!result.items.length || collected.length >= result.total) break;
   }

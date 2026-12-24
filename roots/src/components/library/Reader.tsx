@@ -9,10 +9,10 @@
  * are listed as versions, and the closing page carries the keeping note.
  */
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import type { StoryRecord } from '../../services/folkloreService';
+import { placeLabel, type StoryRecord } from '../../services/folkloreService';
 import { categoryById } from '../../map/categories';
 import { namedContributors, relatedStories, withheldNotice } from '../../explore/relations';
 import type { LibraryCollection } from '../../library/collections';
@@ -42,7 +42,7 @@ export default function Reader({
 }: ReaderProps) {
   const [page, setPage] = useState(0);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const cat = categoryById[story.category];
   const named = namedContributors(story);
@@ -75,14 +75,10 @@ export default function Reader({
       });
     });
 
-    out.push({
+    if (story.versions.length) out.push({
       label: 'Versions of this telling',
       content: (
         <>
-          <p className="lib-reader__para lib-reader__para--first">
-            This is the telling shelved here, kept with its contributors. The
-            same story is also held in other tellings:
-          </p>
           <ul className="lib-reader__versions">
             {story.versions.map((v) => (
               <li key={v.label}>
@@ -94,9 +90,6 @@ export default function Reader({
               </li>
             ))}
           </ul>
-          {story.versions.length === 0 && (
-            <p className="lib-reader__para">No other tellings are recorded yet.</p>
-          )}
         </>
       ),
     });
@@ -113,24 +106,27 @@ export default function Reader({
             <div>
               <dt>Category</dt>
               <dd>
-                <Link to={`/inventory/${story.category}`}>{cat.label}</Link>
+                <Link to={`/libraries?category=${story.category}#lib-shelves`} onClick={onClose}>{cat.label}</Link>
               </dd>
             </div>
             <div>
               <dt>Place</dt>
               <dd>
-                {story.village} · {story.district} · {story.state}, {story.country}
+                {placeLabel(story)}
               </dd>
             </div>
             <div>
-              <dt>Coordinates</dt>
+              <dt>{story.library ? 'Type' : 'Coordinates'}</dt>
               <dd>
-                {story.lat.toFixed(4)}, {story.lng.toFixed(4)}
+                {story.library?.type ?? (story.locationPrecision === 'unmapped' ? 'Unmapped' : `${story.lat.toFixed(4)}, ${story.lng.toFixed(4)}`)}
               </dd>
             </div>
           </dl>
 
           <h3 className="lib-reader__subhead">Attribution</h3>
+          {story.sourceUrl && (
+            <a className="lib-source" href={story.sourceUrl} target="_blank" rel="noopener noreferrer">View source ↗</a>
+          )}
           {named.length > 0 ? (
             <ul className="lib-reader__credits">
               {named.map((c) => (
@@ -168,17 +164,89 @@ export default function Reader({
     });
 
     return out;
-  }, [story.id]);
+  }, [story]);
 
   const pageCount = pages.length;
-  const current = pages[Math.min(page, pageCount - 1)];
+  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const [turn, setTurn] = useState<{ step: number; progress: number; finish?: boolean }>();
+  const turning = turn?.finish !== undefined;
+
+  const finishTurn = useCallback((step: number, commit = true) => {
+    if (turning || !pages[page + step]) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (commit) setPage(page + step);
+      setTurn(undefined);
+      return;
+    }
+    setTurn(previous => ({ step, progress: previous?.progress ?? 0, finish: commit }));
+  }, [page, pages, turning]);
+
+  useEffect(() => {
+    if (!turn || turn.finish === undefined) return;
+    const frame = requestAnimationFrame(() => {
+      setTurn({ ...turn, progress: turn.finish ? 1 : 0 });
+    });
+    const timer = window.setTimeout(() => {
+      if (turn.finish) setPage(page + turn.step);
+      setTurn(undefined);
+    }, 360);
+    return () => { cancelAnimationFrame(frame); window.clearTimeout(timer); };
+  }, [turning, page]);
+
+  function startDrag(event: PointerEvent<HTMLDivElement>) {
+    if (!event.isPrimary || event.button !== 0 || turning ||
+        (event.target as Element).closest('a,button,input,select')) return;
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function moveDrag(event: PointerEvent<HTMLDivElement>) {
+    const start = drag.current;
+    if (!start || start.id !== event.pointerId) return;
+    const dx = start.x - event.clientX;
+    const dy = start.y - event.clientY;
+    if (!turn && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) {
+      drag.current = null;
+      return;
+    }
+    const step = Math.sign(dx);
+    if (Math.abs(dx) < 6 || !pages[page + step]) {
+      setTurn(undefined);
+      return;
+    }
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const width = scrollRef.current?.clientWidth || 400;
+      setTurn({ step, progress: Math.min(0.95, Math.abs(dx) / width) });
+    }
+  }
+
+  function endDrag(event: PointerEvent<HTMLDivElement>) {
+    const start = drag.current;
+    if (!start || start.id !== event.pointerId) return;
+    drag.current = null;
+    const dx = start.x - event.clientX;
+    const dy = start.y - event.clientY;
+    if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) && pages[page + Math.sign(dx)]) {
+      finishTurn(Math.sign(dx));
+    } else if (turn) {
+      finishTurn(turn.step, false);
+    } else if (Math.abs(dx) < 5 && Math.abs(dy) < 5) {
+      const rect = scrollRef.current!.getBoundingClientRect();
+      const fraction = (start.x - rect.left) / rect.width;
+      if (fraction > 0.8) finishTurn(1);
+      if (fraction < 0.2) finishTurn(-1);
+    }
+  }
 
   useEffect(() => {
     closeRef.current?.focus({ preventScroll: true });
     const previous = document.body.style.overflow;
+    const root = document.getElementById('root');
+    if (root) root.inert = true;
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = previous;
+      if (root) root.inert = false;
     };
   }, []);
 
@@ -191,14 +259,14 @@ export default function Reader({
       if (event.key === 'Escape') {
         onClose();
       } else if (event.key === 'ArrowRight') {
-        setPage((p) => Math.min(pageCount - 1, p + 1));
+        finishTurn(1);
       } else if (event.key === 'ArrowLeft') {
-        setPage((p) => Math.max(0, p - 1));
+        finishTurn(-1);
       }
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [onClose, pageCount]);
+  }, [onClose, finishTurn]);
 
   const coverColor = collection?.coverColor ?? cat.color;
 
@@ -212,9 +280,14 @@ export default function Reader({
     >
       <div
         className="lib-reader__sheet"
+        data-library={story.library ? true : undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby="lib-reader-title"
+        onPointerDown={startDrag}
+        onPointerMove={moveDrag}
+        onPointerUp={endDrag}
+        onPointerCancel={() => { drag.current = null; if (!turning) setTurn(undefined); }}
       >
         <button
           ref={closeRef}
@@ -233,7 +306,7 @@ export default function Reader({
               saved={saved}
               coverColor={coverColor}
               coverInk={cat.ink}
-              kicker={collection ? `Collection ${collection.numeral}` : 'ROOTS Library'}
+              kicker={story.library?.zone ?? (collection ? `Collection ${collection.numeral}` : 'ROOTS Library')}
               title={story.title}
               subtitle={story.village}
               footer={story.language}
@@ -245,47 +318,42 @@ export default function Reader({
         <div className="lib-reader__main">
           <header className="lib-reader__head">
             <p className="lib-reader__kicker">
-              {collection ? `${collection.name} · ` : ''}
+              {story.library ? `${story.library.zone} · ` : collection ? `${collection.name} · ` : ''}
               {cat.label} · {story.language}
             </p>
             <h2 id="lib-reader-title" className="lib-reader__title">
               {story.title}
             </h2>
             <p className="lib-reader__place">
-              {story.village} · {story.district} · {story.state}, {story.country}
+              {placeLabel(story)}
             </p>
           </header>
 
-          <div className="lib-reader__scroll" ref={scrollRef} tabIndex={0} aria-label={current.label}>
-            <p className="lib-reader__pagelabel" aria-live="polite">
-              {current.label}
-            </p>
-            <div className="lib-reader__page" key={page}>
-              {current.content}
-            </div>
+          <div className="lib-leaves">
+            {[page, ...(turn ? [page + turn.step] : [])].map(index => {
+              const leaf = pages[index];
+              const top = turn && (turn.step > 0 ? index === page : index !== page);
+              const angle = top ? -96 * (turn.step > 0 ? turn.progress : 1 - turn.progress) : 0;
+              return (
+                <div key={index} ref={node => {
+                  if (node) node.inert = index !== page;
+                  if (node && index === page) scrollRef.current = node;
+                }}
+                  className="lib-reader__scroll" aria-label={leaf.label}
+                  tabIndex={index === page ? 0 : -1}
+                  data-fold={top || undefined} data-settling={turning || undefined}
+                  style={top ? { transform: `rotateY(${angle}deg)` } : undefined}>
+                  <p className="lib-reader__pagelabel">{leaf.label}</p>
+                  <div className="lib-reader__page">{leaf.content}</div>
+                </div>
+              );
+            })}
           </div>
 
           <footer className="lib-reader__foot">
-            <div className="lib-reader__pager" aria-label="Reading pages">
-              <button
-                type="button"
-                className="lib-reader__pagebtn"
-                onClick={() => setPage((p) => Math.max(0, p - 1))}
-                disabled={page === 0}
-              >
-                ← Prev
-              </button>
-              <span className="lib-reader__indicator" aria-live="polite">
-                Page {page + 1} of {pageCount}
-              </span>
-              <button
-                type="button"
-                className="lib-reader__pagebtn"
-                onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
-                disabled={page >= pageCount - 1}
-              >
-                Next →
-              </button>
+            <div className="lib-reader__pager">
+              <span className="lib-reader__indicator" aria-live="polite">Page {page + 1} of {pageCount}</span>
+              <span className="lib-turn-hint">Swipe or drag {page === 0 ? 'left' : page === pageCount - 1 ? 'right' : '↔'}</span>
             </div>
 
             <div className="lib-reader__actions">

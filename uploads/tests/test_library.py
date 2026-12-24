@@ -8,6 +8,28 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
 from backend import library
+from backend import db, library_entries
+
+
+def test_editorial_publication(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'edition.db'}")
+    db.Base.metadata.create_all(engine)
+    library_entries.publish(engine)
+    with engine.begin() as conn:
+        conn.execute(db.Account.__table__.update().where(
+            db.Account.id == "library-combined_folklore_150-1").values(published=False))
+    library_entries.publish.cache_clear()
+    library_entries.publish(engine)
+    with engine.connect() as conn:
+        for table in ("items", "accounts", "contributions", "item_versions"):
+            assert conn.exec_driver_sql(f"SELECT count(*) FROM {table}").scalar() == 250
+        assert conn.exec_driver_sql("PRAGMA foreign_key_check").first() is None
+        assert conn.exec_driver_sql("SELECT count(*) FROM accounts WHERE published").scalar() == 249
+        assert conn.exec_driver_sql(
+            "SELECT count(*) FROM contributions c JOIN items i ON c.story_id = i.id "
+            "JOIN accounts a ON a.item_id = i.id WHERE c.status='approved' AND c.author_id IS NULL "
+            "AND c.text=a.text AND c.title=i.title AND c.evidence_url=a.evidence_url"
+        ).scalar() == 250
 
 
 def test_library(tmp_path, monkeypatch):

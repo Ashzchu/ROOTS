@@ -1,129 +1,114 @@
-import { useEffect, useState, type CSSProperties } from 'react';
-import { apiGet } from '../../services/apiClient';
-import { apiConfig } from '../../config/apiConfig';
-import { collections } from '../../library/collections';
+import { useMemo, useState, type CSSProperties } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { fold } from '../../explore/searchIndex';
+import {
+  countryOptions, districtOptions, filterByLocation, inventoryStories,
+  isCategoryId, stateOptions, villageOptions,
+} from '../../inventory/inventory';
+import { categories, categoryById } from '../../map/categories';
+import { inventoryRecords, placeLabel } from '../../services/folkloreService';
+import InventoryFilters from '../inventory/InventoryFilters';
 import { BookCard } from './BookVisual';
 
-interface Resource {
-  id: string;
-  zone: string;
-  title: string;
-  city: string;
-  region: string;
-  country: string;
-  type: string;
-  link: string;
+interface ShelfProps {
+  tilt: (id: string) => string;
+  openReader: (id: string, invoker: HTMLElement) => void;
+  savedIds: string[];
+  loading: boolean;
+  failed: boolean;
 }
-interface Results { total: number; items: Resource[] }
-interface Preview { shelves: (Results & { zone: string })[]; types: string[] }
 
-export default function ResourceShelves({ tilt }: { tilt: (id: string) => string }) {
-  const [preview, setPreview] = useState<Preview>();
-  const [query, setQuery] = useState('');
-  const [type, setType] = useState('');
-  const [offset, setOffset] = useState(0);
-  const [results, setResults] = useState<Results>();
-  const [failed, setFailed] = useState(false);
-  const [retry, setRetry] = useState(0);
-  const q = query.trim();
-  const searching = Boolean(q || type);
+const batch = 24;
+const locationKeys = ['country', 'state', 'district', 'village'];
 
-  useEffect(() => {
-    if (!apiConfig.isConfigured || (preview && !searching)) return;
-    let active = true;
-    setFailed(false);
-    const timer = window.setTimeout(async () => {
-      try {
-        if (!preview) {
-          const data = await apiGet<Preview>('/api/library/shelves');
-          if (active) setPreview(data);
-        } else {
-          const params = new URLSearchParams({ q, type, offset: String(offset) });
-          const data = await apiGet<Results>('/api/library/search?' + params);
-          if (active) setResults(data);
-        }
-      } catch {
-        if (active) setFailed(true);
-      }
-    }, searching ? 250 : 0);
-    return () => { active = false; window.clearTimeout(timer); };
-  }, [preview, q, type, offset, retry, searching]);
+export default function ResourceShelves({ tilt, openReader, savedIds, loading, failed }: ShelfProps) {
+  const [params, setParams] = useSearchParams();
+  const [limit, setLimit] = useState(batch);
+  const query = params.get('q') ?? '';
+  const category = params.get('category');
+  const selection = isCategoryId(category) ? category : 'all';
+  const type = params.get('type');
+  const savedOnly = params.has('saved');
+  const country = params.get('country') || undefined;
+  const state = params.get('state') || undefined;
+  const district = params.get('district') || undefined;
+  const village = params.get('village') || undefined;
+  const records = inventoryRecords;
+  const types = useMemo(() => [...new Set(records.flatMap(s => s.library ? [s.library.type] : []))]
+    .sort((a, b) => a.localeCompare(b)), [records]);
+  const index = useMemo(() => new Map(records.map(s => [s.id, fold([
+    s.title, s.summary, ...s.entry, placeLabel(s), s.language, categoryById[s.category].label,
+    s.library?.type, s.library?.zone, s.attribution === 'permitted' ? s.contributor : '',
+  ].join(' '))])), [records]);
+  const words = fold(query).split(' ').filter(Boolean);
+  const matches = filterByLocation(inventoryStories(selection), { country, state, district, village })
+    .filter(s => (!savedOnly || savedIds.includes(s.id)) && (!type || s.library?.type === type)
+      && words.every(word => index.get(s.id)?.includes(word)));
 
-  function reset() {
-    setResults(undefined);
-    setOffset(0);
-    setFailed(false);
+  function update(key: string, value: string) {
+    const next = new URLSearchParams(params);
+    const level = locationKeys.indexOf(key);
+    if (level >= 0 || key === 'category') locationKeys.slice(level + 1).forEach(k => next.delete(k));
+    if (key === 'category') next.delete('type');
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setLimit(batch);
+    setParams(next, { replace: true, preventScrollReset: true });
   }
 
-  if (!apiConfig.isConfigured) return null;
-  const shelves = searching ? [] : preview?.shelves;
-  const total = preview?.shelves.reduce((n, shelf) => n + shelf.total, 0);
   return (
-    <div className="lib-resources">
-      <div className="lib-resource-tools" role="search" aria-label="Folklore resources">
-        <input type="search" aria-label="Search folklore resources" maxLength={200}
-          placeholder={`Search ${total ?? ''} folklore resources`} value={query}
-          onChange={e => {
-            if (e.target.value.trim() !== q) reset();
-            setQuery(e.target.value);
-          }} />
-        <select aria-label="Resource type" value={type}
-          onChange={e => { reset(); setType(e.target.value); }}>
-          <option value="">All types</option>
-          {preview?.types.map(t => <option key={t}>{t}</option>)}
+    <section className="lib-resources" aria-label="Search the Library">
+      <div className="lib-resource-tools">
+        <input id="inventory-query" type="search" aria-label="Search contributions"
+          placeholder="Search titles, stories, places or contributors" value={query}
+          onChange={event => update('q', event.target.value)} />
+        <select aria-label="Category" value={selection} onChange={event => update('category', event.target.value)}>
+          <option value="">All categories</option>
+          {categories.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
         </select>
-        {searching && <button onClick={() => { reset(); setQuery(''); setType(''); }}>Clear</button>}
-        <a href={`#shelf-${collections[0].id}`}>Reading room collections ↓</a>
+        <select aria-label="Resource type" value={type ?? ''} onChange={event => update('type', event.target.value)}>
+          <option value="">All types</option>
+          {types.map(t => <option key={t}>{t}</option>)}
+        </select>
+        <button type="button" aria-pressed={savedOnly} onClick={() => update('saved', savedOnly ? '' : '1')}>
+          Reading list ({savedIds.length})
+        </button>
       </div>
-      <div role="status" className="lib-shelf__desc">
-        {failed ? <>Resources unavailable. <button onClick={() => setRetry(n => n + 1)}>Retry</button></>
-          : !preview || (searching && !results) ? 'Loading resources…'
-          : searching ? results?.total ? `${results.total} matching resources` : 'No matching resources.'
-          : total ? 'Open a resource in a new tab, or search all zones by title, place or type.'
-          : 'No resources available.'}
+      <InventoryFilters filter={{ country, state, district, village }}
+        countries={countryOptions(selection)} states={stateOptions(selection, { country })}
+        districts={districtOptions(selection, { country, state })}
+        villages={villageOptions(selection, { country, state, district })}
+        onCountryChange={value => update('country', value)}
+        onStateChange={value => update('state', value)}
+        onDistrictChange={value => update('district', value)}
+        onVillageChange={value => update('village', value)}
+        onClear={() => update('country', '')} />
+      <div className="lib-results">
+        <span role="status">{loading ? 'Opening the Library…' : failed ? 'Some books could not load.'
+          : matches.length ? `${matches.length} ${matches.length === 1 ? 'book' : 'books'}`
+          : savedOnly && !savedIds.length ? 'Open a book to save it to your reading list.' : 'No books match these filters.'}</span>
+        {failed && <button onClick={() => window.location.reload()}>Retry</button>}
+        {params.size > 0 && <button onClick={() => {
+          setLimit(batch);
+          setParams({}, { replace: true, preventScrollReset: true });
+        }}>Clear all</button>}
       </div>
-      {searching && results && (
-        <>
-          {results.items.map(item => (
-            <a key={item.id} className="lib-doc-book lib-resource-result" href={item.link}
-              target="_blank" rel="noopener noreferrer">
-              <span className="lib-doc-step-copy">
-                <strong>{item.title}</strong>
-                <span>{[item.city, item.region, item.country, item.zone, item.type].join(' · ')}</span>
-              </span>
-              <span className="lib-doc-open">Open ↗</span>
-            </a>
-          ))}
-          {results.total > 24 && <div className="lib-resource-tools">
-            <button disabled={!offset} onClick={() => { setResults(undefined); setOffset(offset - 24); }}>Previous</button>
-            {offset + 1}–{offset + results.items.length} of {results.total}
-            <button disabled={offset + results.items.length >= results.total}
-              onClick={() => { setResults(undefined); setOffset(offset + 24); }}>Next</button>
-          </div>}
-        </>
-      )}
-      {shelves?.map(({ zone, total, items }, i) => (
-        <section className="lib-shelf" key={zone} aria-label={zone}>
-          <div className="lib-shelf__head">
-            <div>
-              <p className="lib-shelf__kicker">Folklore resources</p>
-              <h3 className="lib-shelf__name">{zone}</h3>
-            </div>
-            <p className="lib-shelf__count">{items.length} of {total}</p>
-          </div>
-          <div className="lib-shelf__grid">
-            {items.map(item => (
-              <BookCard key={item.id} className="lib-shelf-book" badge="Open ↗"
-                ariaLabel={`Open ${item.title} — ${item.city}, ${item.region}, ${item.country} · ${item.type} (new tab)`}
-                onClick={() => window.open(item.link, '_blank', 'noopener,noreferrer')}
-                style={{ '--r': tilt(item.id) } as CSSProperties}
-                coverColor={collections[i % collections.length].coverColor}
-                coverInk="#f3ead2" kicker={item.type} title={item.title}
-                subtitle={[item.city, item.region, item.country].join(' · ')} footer={zone} />
-            ))}
-          </div>
-        </section>
-      ))}
-    </div>
+      <div className="lib-shelf__grid">
+        {matches.slice(0, limit).map(story => {
+          const cat = categoryById[story.category];
+          const place = placeLabel(story);
+          return (
+            <BookCard key={story.id} className="lib-shelf-book" badge="Read"
+              ariaLabel={`Read ${story.title} — ${place}`} saved={savedIds.includes(story.id)}
+              onClick={event => openReader(story.id, event.currentTarget)}
+              style={{ '--r': tilt(story.id) } as CSSProperties}
+              coverColor="#404e37" coverInk="#f3ead2" kicker={story.library?.type ?? cat.label}
+              title={story.title} subtitle={place} footer={story.library?.zone ?? story.language} />
+          );
+        })}
+      </div>
+      {limit < matches.length && <button type="button" className="lib-more"
+        onClick={() => setLimit(limit + batch)}>Show more books</button>}
+    </section>
   );
 }

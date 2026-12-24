@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { categorySummaries, inventoryTotals } from '../../inventory/inventory';
-import { useFolkloreVersion } from '../../services/folkloreService';
+import { useInventoryVersion } from '../../services/folkloreService';
 import CategoryCard from '../inventory/CategoryCard';
 import './CulturalInventorySection.css';
 
@@ -13,12 +13,12 @@ import './CulturalInventorySection.css';
  * database does not hold.
  */
 export default function CulturalInventorySection() {
-  useFolkloreVersion();
+  useInventoryVersion();
   const totals = inventoryTotals();
   return (
     <section className="page inventory-section" aria-labelledby="inventory-section-title">
       <header className="inventory-section__head">
-        <p className="section-label">Cultural Inventory</p>
+        <p className="section-label">Library</p>
         <h2 id="inventory-section-title" className="inventory-section__title">
           Six shelves, <em>kept by hand</em>
         </h2>
@@ -26,7 +26,7 @@ export default function CulturalInventorySection() {
           Folklore, festivals, traditions, arts and crafts, cuisine and oral histories —
           {totals.contributions} contributions from {totals.countries}{' '}
           countries, shelved by the people who carry them. Choose a shelf to read what it
-          holds, or browse the whole inventory by country and place.
+          holds, or browse the whole library by country and place.
         </p>
       </header>
 
@@ -39,8 +39,8 @@ export default function CulturalInventorySection() {
       </ul>
 
       <p className="inventory-section__more">
-        <Link to="/inventory" className="inventory-section__more-link">
-          Browse every contribution in the inventory
+        <Link to="/libraries#lib-shelves" className="inventory-section__more-link">
+          Browse every contribution in the Library
           <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path
               d="M2.5 8h11M9 3.5 13.5 8 9 12.5"

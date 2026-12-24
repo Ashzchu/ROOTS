@@ -65,11 +65,11 @@ export default function InventoryFilters({
         <select
           id="inventory-state"
           value={filter.state ?? ''}
-          disabled={!filter.country}
+          disabled={!filter.country || !states.length}
           onChange={(e) => onStateChange(e.target.value)}
         >
           <option value="">
-            {filter.country ? 'All states & provinces' : 'Choose a country first'}
+            All regions
           </option>
           {states.map((o) => (
             <option key={o.value} value={o.value}>
@@ -84,10 +84,10 @@ export default function InventoryFilters({
         <select
           id="inventory-district"
           value={filter.district ?? ''}
-          disabled={!filter.state}
+          disabled={!filter.country || !districts.length}
           onChange={(e) => onDistrictChange(e.target.value)}
         >
-          <option value="">{filter.state ? 'All districts' : 'Choose a state first'}</option>
+          <option value="">All districts</option>
           {districts.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label} ({o.count})
@@ -97,14 +97,14 @@ export default function InventoryFilters({
       </div>
 
       <div className="inventory-filter">
-        <label htmlFor="inventory-village">Village</label>
+        <label htmlFor="inventory-village">City or village</label>
         <select
           id="inventory-village"
           value={filter.village ?? ''}
-          disabled={!filter.district}
+          disabled={!filter.country || !villages.length}
           onChange={(e) => onVillageChange(e.target.value)}
         >
-          <option value="">{filter.district ? 'All villages' : 'Choose a district first'}</option>
+          <option value="">All localities</option>
           {villages.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label} ({o.count})

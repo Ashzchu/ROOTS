@@ -1,20 +1,5 @@
 /**
- * /libraries — the ROOTS digital library reading room.
- *
- * The hall is adapted from the ThreeUI "BestsellersBookShowcase" reference
- * (canonically "Field Manuals — Tools for Thought"): a dark earth-toned stage,
- * a giant italic word drifting against the pointer, physical books layered in
- * 3D, and a detail view in which the chosen book settles to the left with its
- * cover lifted and leaves fanned while its contents open beside it. The
- * reference's three AI field manuals become the seven ROOTS collections;
- * beneath the stage, every one of the 41 tellings is shelved as its own book.
- * Opening any book brings up the in-page reader — no navigation, no reload.
- *
- * Motion, focus and layering follow the reference: parallax is pointer-driven
- * and stills under reduced motion, the detail panel is inert until open,
- * Escape closes menu then detail, focus lands on the close control and
- * returns to the book that was opened. Overlays (menu, reader, toast) are
- * portalled to the body so no ancestor transform can trap `position: fixed`.
+ * The collection gallery and searchable library share one reader.
  */
 
 import {
@@ -27,8 +12,8 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { getStory, storyCountries, useFolkloreVersion, type StoryRecord } from '../services/folkloreService';
-import { categoryById } from '../map/categories';
+import { getStory, useInventoryVersion, useStory, type StoryRecord } from '../services/folkloreService';
+
 import {
   collectionCountryCount,
   collectionOfStory,
@@ -38,7 +23,7 @@ import {
   storeReadingList,
   type LibraryCollection,
 } from '../library/collections';
-import { BookCard, CoverPlate } from '../components/library/BookVisual';
+import { BookCard } from '../components/library/BookVisual';
 import Reader from '../components/library/Reader';
 import ResourceShelves from '../components/library/ResourceShelves';
 import './Libraries.css';
@@ -69,7 +54,7 @@ function reducedMotion(): boolean {
 }
 
 export default function Libraries() {
-  const catalogueVersion = useFolkloreVersion();
+  const { version: catalogueVersion, failed, loading } = useInventoryVersion();
   const [mode, setMode] = useState<'gallery' | 'detail'>('gallery');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -100,7 +85,7 @@ export default function Libraries() {
   const featured: StoryRecord | undefined = selected
     ? getStory(selected.featuredId) ?? selectedStories[0]
     : undefined;
-  const readerStory = readerId ? getStory(readerId) : undefined;
+  const { story: readerStory, loading: loadingBook } = useStory(readerId);
 
   const showToast = useCallback((message: string) => {
     window.clearTimeout(toastTimer.current);
@@ -157,6 +142,13 @@ export default function Libraries() {
     const target = readerInvoker.current;
     window.requestAnimationFrame(() => target?.focus({ preventScroll: true }));
   }, []);
+
+  useEffect(() => {
+    if (readerId && !readerStory && !loadingBook) {
+      showToast('This book could not be loaded. Please try again.');
+      closeReader();
+    }
+  }, [readerId, readerStory, loadingBook, closeReader, showToast]);
 
   /* The detail panel is inert until the detail view opens (reference). */
   useEffect(() => {
@@ -323,7 +315,7 @@ export default function Libraries() {
           </div>
         </header>
 
-        <h1 className="lib-hero-word">Libraries</h1>
+        <h1 className="lib-hero-word">Library</h1>
         <p className="sr-only">
           The ROOTS digital library: seven collections of folklore, traditional
           stories, historical accounts, regional festivals, oral histories,
@@ -529,80 +521,12 @@ export default function Libraries() {
               Browse every <em>shelf</em>
             </h2>
             <p className="lib-shelves__lede">
-              Every telling in the inventory, bound as its own book and shelved
-              in one of the seven collections. Open any book to read it here —
-              its versions, its keeping note, and the traditions related to it
-              travel with it.
-            </p>
-            <p className="lib-shelves__stats" aria-label="Library totals">
-              <span>
-                <strong>{collections.reduce((n, c) => n + collectionStories(c).length, 0)}</strong>{' '}
-                tellings
-              </span>
-              <span>
-                <strong>{collections.length}</strong> collections
-              </span>
-              <span>
-                <strong>{storyCountries.length}</strong> countries
-              </span>
-              <span>
-                <strong>{savedIds.length}</strong> in your reading list
-              </span>
+              Search by title, place or tradition. Open a book to read its story
+              and swipe across the page to turn it.
             </p>
           </header>
-
-          <ResourceShelves tilt={shelfTilt} />
-
-          {collections.map((collection) => {
-            const storiesIn = collectionStories(collection);
-            return (
-              <section
-                key={collection.id}
-                className="lib-shelf"
-                id={`shelf-${collection.id}`}
-                aria-labelledby={`shelf-${collection.id}-title`}
-              >
-                <div className="lib-shelf__head">
-                  <div>
-                    <p className="lib-shelf__kicker">Collection {collection.numeral}</p>
-                    <h3 id={`shelf-${collection.id}-title`} className="lib-shelf__name">
-                      {collection.name}
-                    </h3>
-                    <p className="lib-shelf__sub">
-                      {collection.subtitle} — {collection.footer}
-                    </p>
-                  </div>
-                  <p className="lib-shelf__count">
-                    {storiesIn.length} {storiesIn.length === 1 ? 'telling' : 'tellings'}
-                  </p>
-                </div>
-                <p className="lib-shelf__desc">{collection.description}</p>
-                <div className="lib-shelf__grid">
-                  {storiesIn.map((story) => {
-                    const cat = categoryById[story.category];
-                    return (
-                      <BookCard
-                        key={story.id}
-                        className="lib-shelf-book"
-                        badge="Read"
-                        ariaLabel={`Read ${story.title} — ${story.village}, ${story.country}`}
-                        onClick={(event) => openReader(story.id, event.currentTarget)}
-                        style={{ '--r': shelfTilt(story.id) } as CSSProperties}
-                        saved={savedIds.includes(story.id)}
-                        coverColor={collection.coverColor}
-                        coverInk={cat.ink}
-                        kicker={`Collection ${collection.numeral}`}
-                        title={story.title}
-                        subtitle={story.village}
-                        footer={story.language}
-                        plate={<CoverPlate story={story} />}
-                      />
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          })}
+          <ResourceShelves tilt={shelfTilt} openReader={openReader} savedIds={savedIds}
+            loading={loading} failed={failed} />
         </div>
       </section>
 
@@ -654,8 +578,8 @@ export default function Libraries() {
 
       {/* ---- toast (portalled) ---- */}
       {createPortal(
-        <div className="lib-toast" data-show={toastShow || undefined} role="status" aria-live="polite">
-          {toastMessage}
+        <div className="lib-toast" data-show={loadingBook || toastShow || undefined} role="status" aria-live="polite">
+          {loadingBook ? 'Opening book…' : toastMessage}
         </div>,
         document.body,
       )}
