@@ -2,9 +2,8 @@ import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import Layout from './components/layout/Layout';
 import Home from './pages/Home';
 import Explore from './pages/Explore';
-import Search from './pages/Search';
 import Inventory from './pages/Inventory';
-import Corroborate from './pages/Corroborate';
+import { Navigate } from 'react-router-dom';
 import Libraries from './pages/Libraries';
 import Contribute from './pages/Contribute';
 import SignIn from './pages/SignIn';
@@ -21,10 +20,10 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <Home /> },
       { path: 'explore', element: <Explore /> },
-      { path: 'search', element: <Search /> },
+      { path: 'search', element: <Navigate to="/explore" replace /> },
       { path: 'inventory', element: <Inventory /> },
       { path: 'inventory/:categoryId', element: <Inventory /> },
-      { path: 'corroborate', element: <Corroborate /> },
+      { path: 'corroborate', element: <Navigate to="/explore" replace /> },
       { path: 'libraries', element: <Libraries /> },
       { path: 'contribute', element: <Contribute /> },
       { path: 'sign-in', element: <SignIn /> },

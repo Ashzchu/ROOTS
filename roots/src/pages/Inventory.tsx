@@ -26,7 +26,7 @@ import './Inventory.css';
 /**
  * /inventory and /inventory/:categoryId — the ROOTS Cultural Inventory.
  *
- * Six illustrated shelves over the same records the atlas pins and Search
+ * Six illustrated shelves over the same records indexed in Explore
  * indexes. Choosing a shelf (a card above, or a tab in the browser) puts
  * the category in the URL; country → state → district → village filters
  * narrow it further, also in the URL, so any shelf view can be shared or
@@ -121,7 +121,7 @@ export default function Inventory() {
             Everything ROOTS holds, shelved the way communities keep it: tales, festivals,
             customs, made things, dishes and spoken history. Pick a shelf, narrow it by
             country and location, and open any contribution to read it in full. These are
-            the same records the atlas pins and Search indexes — one archive, three doors.
+            the same records shown and searched in Explore.
           </p>
 
           <dl className="inventory__stats" aria-label="Archive totals">
@@ -328,15 +328,12 @@ export default function Inventory() {
                 The same archive, other doors
               </h2>
               <p className="inventory__elsewhere-lede">
-                Every contribution above is also pinned on the atlas and findable through
-                Search — by place, title, contributor or category.
+                Browse mapped contributions and search by place, title, contributor or
+                category in Explore.
               </p>
               <p className="inventory__elsewhere-actions">
                 <Link to="/explore" className="btn btn--secondary btn--md">
-                  Open the atlas
-                </Link>
-                <Link to="/search" className="btn btn--secondary btn--md">
-                  Search the archive
+                  Open Explore
                 </Link>
               </p>
             </section>

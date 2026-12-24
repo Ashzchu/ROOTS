@@ -192,28 +192,6 @@ export default function StoryEntry() {
         </section>
       )}
 
-      {/* ---- corroboration: compare this account with its relatives ---- */}
-      <section className="entry__related" aria-labelledby="entry-corroborate-title">
-        <h2 id="entry-corroborate-title" className="section-label">
-          Corroboration
-        </h2>
-        <p className="entry__corroborate-lede">
-          Is this telling echoed elsewhere? Compare it with its related traditions using
-          the AI corroboration tool — it maps similarities and disagreements and writes a
-          consolidated summary <em>beside</em> the originals, which are never replaced.
-          Agreement between accounts attests a story as folklore; it does not prove the
-          events it narrates.
-        </p>
-        <p className="entry__corroborate-actions">
-          <Link
-            to={`/corroborate?accounts=${[story.id, ...related.map((s) => s.id)].join(',')}`}
-            className="btn btn--secondary btn--md"
-          >
-            Compare with {related.length} related {related.length === 1 ? 'account' : 'accounts'}
-          </Link>
-        </p>
-      </section>
-
       {moreInCategory.length > 0 && (
         <section className="entry__related" aria-labelledby="entry-category-title">
           <h2 id="entry-category-title" className="section-label">

@@ -7,7 +7,7 @@ import './Navbar.css';
 
 /**
  * Top navigation bar.
- * Left: ROOTS wordmark. Right: Explore / Search / Libraries / Contribute / Sign In.
+ * Left: ROOTS wordmark. Right: Explore / Inventory / Libraries / Contribute / Sign In.
  * Collapses into a toggleable panel below the tablet breakpoint.
  */
 export default function Navbar() {

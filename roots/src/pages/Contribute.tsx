@@ -44,7 +44,7 @@ export default function Contribute() {
           <p className="contribute__crosslink">
             Already in the archive?{' '}
             <Link to="/inventory">Browse the Cultural Inventory</Link> or{' '}
-            <Link to="/search">search it</Link> before adding something new.
+            <Link to="/explore">search it</Link> before adding something new.
           </p>
         </header>
 

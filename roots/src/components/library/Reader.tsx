@@ -303,12 +303,6 @@ export default function Reader({
               <Link className="lib-reader__action lib-reader__action--solid" to={`/story/${story.id}`}>
                 Full entry
               </Link>
-              <Link
-                className="lib-reader__action"
-                to={`/corroborate?accounts=${[story.id, ...related.map((r) => r.id)].join(',')}`}
-              >
-                Compare accounts
-              </Link>
             </div>
           </footer>
         </div>

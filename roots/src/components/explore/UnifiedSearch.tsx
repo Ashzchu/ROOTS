@@ -14,7 +14,7 @@ interface UnifiedSearchProps {
   destination?: 'explore' | 'search';
   /** Called after a result is picked, for pages that want to react. */
   onPick?: (hit: SearchHit) => void;
-  /** Larger, hero-sized variant for the Search page. */
+  /** Optional larger presentation. */
   size?: 'default' | 'large';
   autoFocus?: boolean;
 }

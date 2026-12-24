@@ -23,9 +23,7 @@ import './Explore.css';
 /**
  * /explore — the interactive 2D atlas.
  *
- * Selection lives in the shared store (`src/explore/store.ts`), so whatever is
- * picked here is also what Search shows, and vice versa. The map view itself is
- * driven by that same path.
+ * Search selections and the map share the same place and story state.
  */
 export default function Explore() {
   const catalogueVersion = useFolkloreVersion();
