@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { createBrowserRouter, Navigate, RouterProvider, useLocation, useParams } from 'react-router-dom';
 import Layout from './components/layout/Layout';
 import Home from './pages/Home';
@@ -10,6 +11,7 @@ import StoryEntry from './pages/StoryEntry';
 import NotFound from './pages/NotFound';
 import { ForgotPassword, PrivacyPage, TermsPage } from './pages/InfoPages';
 import { useFolkloreVersion } from './services/folkloreService';
+import { fetchCurrentUser } from './services/authService';
 
 function InventoryRedirect() {
   const { categoryId } = useParams();
@@ -45,7 +47,10 @@ const router = createBrowserRouter([
 /** Application root: mounts the single-page router. */
 export default function App() {
   // Data loading only (no visual effect): when a backend is configured,
-  // swap the folklore facade to backend records once they arrive.
+  // swap the folklore facade to backend records and restore any session cookie.
   useFolkloreVersion();
+  useEffect(() => {
+    void fetchCurrentUser().catch(() => {});
+  }, []);
   return <RouterProvider router={router} />;
 }

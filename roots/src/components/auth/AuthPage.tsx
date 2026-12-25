@@ -9,11 +9,17 @@ import {
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import DeskLamp from './DeskLamp';
 import {
+  fetchCurrentUser,
   isAuthConfigured,
   signIn,
+  signOut,
   signUp,
+  useAuthUser,
   type AuthErrorCode,
 } from '../../services/authService';
+import { fetchMyContributionItems } from '../../services/userService';
+import { adoptAnonymousDraft } from '../../contributions/draft';
+import type { BackendContributionListItem } from '../../services/backendTypes';
 import {
   assessPassword,
   hasErrors,
@@ -63,7 +69,50 @@ export default function AuthPage({ mode }: AuthPageProps) {
   const [touched, setTouched] = useState<Record<string, boolean>>({});
 
   const configured = isAuthConfigured();
+  const { user, resolved } = useAuthUser();
+  const [myItems, setMyItems] = useState<BackendContributionListItem[] | null>(null);
+  const [myItemsError, setMyItemsError] = useState<string | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
   const uid = useId();
+
+  useEffect(() => {
+    if (!configured || resolved) return;
+    void fetchCurrentUser().catch(() => {});
+  }, [configured, resolved]);
+
+  useEffect(() => {
+    if (!user) {
+      setMyItems(null);
+      setMyItemsError(null);
+      return;
+    }
+    let active = true;
+    setMyItemsError(null);
+    fetchMyContributionItems()
+      .then((rows) => {
+        if (active) setMyItems(rows);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setMyItemsError(
+            err instanceof Error ? err.message : 'Could not load your contributions.',
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  const handleSignOut = useCallback(async () => {
+    setSigningOut(true);
+    await signOut();
+    setSigningOut(false);
+    setStatus(null);
+    setPassword('');
+    setConfirmPassword('');
+    setTouched({});
+  }, []);
 
   // ---- Mode switches clear anything that belonged to the other mode --------
   useEffect(() => {
@@ -115,11 +164,11 @@ export default function AuthPage({ mode }: AuthPageProps) {
       setSubmitting(false);
 
       if (result.ok) {
+        adoptAnonymousDraft(result.user.id);
         if (returnToDraft) {
           navigate('/contribute', { replace: true });
           return;
         }
-        // Only reachable when a real backend is configured and returned a user.
         setStatus({
           tone: 'success',
           message: `Signed in as ${result.user.email}.`,
@@ -166,7 +215,108 @@ export default function AuthPage({ mode }: AuthPageProps) {
         <DeskLamp />
 
         <div className="auth__card">
-          <header className="auth__head">
+          {user ? (
+            <>
+              <header className="auth__head">
+                <p className="section-label auth__label">Signed in</p>
+                <h1 id={`${uid}-title`} className="auth__title">
+                  {user.fullName || user.email}
+                </h1>
+                <p className="auth__lede">
+                  {user.email}
+                  {user.role ? ` · ${user.role}` : ''}
+                </p>
+              </header>
+
+              <div className="auth__account-actions">
+                <Link to="/contribute" className="btn btn--primary btn--md">
+                  Contribute a story
+                </Link>
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--md"
+                  disabled={signingOut}
+                  onClick={handleSignOut}
+                >
+                  {signingOut ? 'Signing out…' : 'Sign out'}
+                </button>
+              </div>
+
+              <section className="auth__contributions" aria-labelledby={`${uid}-contrib-title`}>
+                <h2 id={`${uid}-contrib-title`} className="section-label">
+                  My saved contributions
+                </h2>
+                {myItemsError ? (
+                  <p className="auth__status auth__status--error" role="alert">
+                    {myItemsError}
+                  </p>
+                ) : myItems === null ? (
+                  <p className="auth__contrib-empty" role="status">
+                    Loading your saved contributions…
+                  </p>
+                ) : myItems.filter((item) => item.status !== 'withdrawn').length === 0 ? (
+                  <p className="auth__contrib-empty">
+                    You have no saved contributions yet.
+                  </p>
+                ) : (
+                  <ul className="auth__contrib-list">
+                    {myItems
+                      .filter((item) => item.status !== 'withdrawn')
+                      .map((item) => {
+                        const place = item.location
+                          ? [item.location.name, item.location.district, item.location.country]
+                              .filter(Boolean)
+                              .join(' · ')
+                          : '';
+                        const statusLabel =
+                          item.status === 'approved'
+                            ? 'Published'
+                            : item.status === 'request_changes'
+                              ? 'Changes requested'
+                              : item.status.replace(/_/g, ' ');
+                        return (
+                          <li key={item.id} className="auth__contrib-item">
+                            <div className="auth__contrib-meta">
+                              <span className={`auth__contrib-badge auth__contrib-badge--${item.status}`}>
+                                {statusLabel}
+                              </span>
+                              <span className="auth__contrib-date">
+                                {new Date(item.updatedAt).toLocaleDateString()}
+                              </span>
+                            </div>
+                            <strong className="auth__contrib-title">{item.title}</strong>
+                            {place && <span className="auth__contrib-place">{place}</span>}
+                            {item.reason && item.status === 'request_changes' && (
+                              <span className="auth__contrib-reason">{item.reason}</span>
+                            )}
+                            <div className="auth__contrib-links">
+                              {item.status === 'approved' && item.storyId && (
+                                <Link
+                                  to={`/story/${encodeURIComponent(item.storyId)}`}
+                                  className="field__aside-link"
+                                >
+                                  Open in archive
+                                </Link>
+                              )}
+                              {(item.status === 'request_changes' || item.status === 'pending') && (
+                                <Link
+                                  to={`/contribute?edit=${encodeURIComponent(item.id)}`}
+                                  className="field__aside-link"
+                                >
+                                  Edit &amp; resubmit
+                                </Link>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
+                  </ul>
+                )}
+              </section>
+            </>
+          ) : (
+            <>
+              <header className="auth__head">
             <p className="section-label auth__label">Account</p>
             <h1 id={`${uid}-title`} className="auth__title">
               {isSignUp ? (
@@ -452,6 +602,8 @@ export default function AuthPage({ mode }: AuthPageProps) {
               {isSignUp ? 'Sign in' : 'Create an account'}
             </Link>
           </p>
+            </>
+          )}
         </div>
       </div>
     </section>

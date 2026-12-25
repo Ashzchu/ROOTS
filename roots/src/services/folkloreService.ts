@@ -68,14 +68,16 @@ export function placeLabel(story: StoryRecord) {
     .filter(part => part && part !== '—').join(' · ');
 }
 
-// Direct links can open an imported story without loading the whole Library.
+// Direct links can open any published story (including newly contributed ones)
+// directly from the backend without waiting for the full catalogue cache.
 export function useStory(id?: string | null) {
   useFolkloreVersion();
   const [failedId, setFailedId] = useState<string>();
   const story = id ? getStory(id) : undefined;
+  const shouldFetch = Boolean(id && !story && apiConfig.isConfigured);
   useEffect(() => {
     setFailedId(undefined);
-    if (!id || story || !id.startsWith('library-')) return;
+    if (!id || story || !apiConfig.isConfigured) return;
     let active = true;
     fetchStory(id).then(detail => {
       if (!active) return;
@@ -85,7 +87,7 @@ export function useStory(id?: string | null) {
     }).catch(() => { if (active) setFailedId(id); });
     return () => { active = false; };
   }, [id, story]);
-  return { story, loading: !!id?.startsWith('library-') && !story && failedId !== id };
+  return { story, loading: shouldFetch && failedId !== id };
 }
 
 export function useInventoryVersion(enabled = true) {
@@ -209,6 +211,7 @@ function toStoryRecord(detail: BackendItemDetail & { relatedIds: string[] }): St
       (url): url is string => !!url && /^https?:\/\//i.test(url),
     ),
     automaticallyPublished: detail.folio.startsWith('Auto-'),
+    backendCategory: detail.category,
     title: detail.title,
     category: BACKEND_TO_FRONTEND_CATEGORY[detail.category] ?? 'folklore',
     country: detail.country,
@@ -242,16 +245,21 @@ function toStoryRecord(detail: BackendItemDetail & { relatedIds: string[] }): St
  * facade. Resolves false when unconfigured or on failure (facade keeps
  * bundled data; the failure is logged, never silent).
  */
-export async function loadBackendFolklore(): Promise<boolean> {
-  if (!apiConfig.isConfigured || backendLoaded) return backendLoaded;
-  if (!loadPromise) {
+export async function loadBackendFolklore(force = false): Promise<boolean> {
+  if (!apiConfig.isConfigured) return false;
+  if (backendLoaded && !force) return true;
+  if (!loadPromise || force) {
     loadPromise = (async () => {
       try {
         const details = await fetchCatalogue<BackendItemDetail & { relatedIds: string[] }>(
           { detail: true, libraryOnly: 'false' },
         );
+        const imported = [...libraryRecords.values()].filter(s => s.library);
+        libraryRecords.clear();
+        for (const item of imported) libraryRecords.set(item.id, item);
         stories = details.map(toStoryRecord);
-        inventoryRecords = [...stories, ...inventoryRecords.filter(s => s.library)];
+        for (const story of stories) libraryRecords.set(story.id, story);
+        inventoryRecords = [...stories, ...imported];
         storyCountries = Array.from(new Set(stories.map((s) => s.country)));
         backendLoaded = true;
         notifyFolkloreChanged();
@@ -264,6 +272,13 @@ export async function loadBackendFolklore(): Promise<boolean> {
     })();
   }
   return loadPromise;
+}
+
+/** Force a fresh reload from the database after a contribution is published. */
+export async function refreshFolklore(): Promise<boolean> {
+  if (!apiConfig.isConfigured) return false;
+  inventoryRequest = undefined;
+  return loadBackendFolklore(true);
 }
 
 /* ------------------------------------------------------------------ */

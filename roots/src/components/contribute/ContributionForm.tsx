@@ -6,9 +6,9 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
-import { Link } from 'react-router-dom';
-import { stories, useFolkloreVersion } from '../../services/folkloreService';
-import { categories } from '../../map/categories';
+import { Link, useSearchParams } from 'react-router-dom';
+import { refreshFolklore, stories, useFolkloreVersion } from '../../services/folkloreService';
+import { categories, type CategoryId } from '../../map/categories';
 import {
   ACCOUNT_BASES,
   CONTRIBUTOR_TYPES,
@@ -28,12 +28,66 @@ import {
   submitContribution,
   type SubmissionReceipt,
 } from '../../services/contributionService';
-import { clearDraft, hasDraftContent, loadDraft, saveDraft } from '../../contributions/draft';
+import {
+  clearDraft,
+  createClientRequestId,
+  hasDraftContent,
+  loadDraft,
+  saveDraft,
+} from '../../contributions/draft';
+import { useAuthUser } from '../../services/authService';
 import { useAtlasLocation } from './AtlasLocation';
-import { apiGet } from '../../services/apiClient';
+import { apiGet, apiJson } from '../../services/apiClient';
+import type { BackendContributionDetail, BackendContributionListItem } from '../../services/backendTypes';
 import FileField from './FileField';
 import SubmissionPreview from './SubmissionPreview';
 import './ContributionForm.css';
+
+const BACKEND_TO_FRONTEND_CATEGORY: Record<string, CategoryId> = {
+  folktales: 'folklore',
+  mythology: 'folklore',
+  legends: 'folklore',
+  'historical-narratives': 'folklore',
+  festivals: 'festivals',
+  traditions: 'traditions',
+  rituals: 'traditions',
+  'cultural-practices': 'cuisine',
+  'folk-art': 'arts',
+  'music-and-dance': 'arts',
+  'oral-histories': 'oral',
+};
+
+function draftFromDetail(
+  detail: BackendContributionDetail & { location?: BackendContributionListItem['location'] },
+): ContributionValues {
+  const marker = '\n\n— Translated version —\n';
+  const splitAt = detail.text.indexOf(marker);
+  const description = splitAt >= 0 ? detail.text.slice(0, splitAt) : detail.text;
+  const translatedVersion = splitAt >= 0 ? detail.text.slice(splitAt + marker.length) : '';
+  const basis: AccountBasis =
+    detail.sourceType === 'observation'
+      ? 'witnessed'
+      : detail.sourceType === 'document'
+        ? 'documentation'
+        : 'generational';
+  return {
+    ...EMPTY_VALUES,
+    title: detail.title,
+    category: BACKEND_TO_FRONTEND_CATEGORY[detail.category] ?? '',
+    country: detail.location?.country ?? '',
+    state: detail.location?.state ?? '',
+    district: detail.location?.district ?? '',
+    village: detail.location?.name ?? '',
+    description,
+    originalLanguage: detail.language,
+    translatedVersion,
+    source: detail.sourceLabel ?? '',
+    accountBasis: basis,
+    contributorName: detail.attribution ?? '',
+    attribution: detail.attribution ? 'permitted' : 'withheld',
+    declaration: false,
+  };
+}
 
 
 type FileMeta = { field: string; name: string; size: number; type: string };
@@ -98,6 +152,11 @@ function Field({ id, label, optional, hint, error, children, className = '' }: F
 
 export default function ContributionForm() {
   const catalogueVersion = useFolkloreVersion();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const editParam = searchParams.get('edit');
+  const { user, resolved: authResolved } = useAuthUser();
+  const userId = user?.id ?? null;
+
   const [countries, setCountries] = useState<string[]>();
   useEffect(() => { void apiGet<string[]>('/api/atlas/countries').then(setCountries).catch(() => {}); }, []);
   const countrySuggestions = useMemo(
@@ -108,16 +167,20 @@ export default function ContributionForm() {
     () => [...new Set(stories.map((story) => story.language))].sort(),
     [catalogueVersion],
   );
-  const [values, setValues] = useState<ContributionValues>(() => loadDraft()?.values ?? EMPTY_VALUES);
+  const [values, setValues] = useState<ContributionValues>(EMPTY_VALUES);
+  const [clientRequestId, setClientRequestId] = useState<string>(() => createClientRequestId());
+  const [editingId, setEditingId] = useState<string | undefined>(undefined);
+  const [draftHydratedFor, setDraftHydratedFor] = useState<string | null>(null);
+  const [loadingEdit, setLoadingEdit] = useState(false);
+
   const atlas = useAtlasLocation(values);
   const [files, setFiles] = useState<FilesByField>(EMPTY_FILES);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
-  const [draftInfo, setDraftInfo] = useState<{ savedAt: string } | null>(() =>
-    loadDraft() ? { savedAt: loadDraft()?.savedAt ?? '' } : null,
-  );
+  const [draftInfo, setDraftInfo] = useState<{ savedAt: string } | null>(null);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
 
   const [receipt, setReceipt] = useState<SubmissionReceipt | null>(null);
@@ -132,20 +195,91 @@ export default function ContributionForm() {
   const receiptRef = useRef<HTMLElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
 
+  /* Load either ?edit=<id> from the database or the active user's scoped draft. */
+  useEffect(() => {
+    if (!authResolved) return;
+    const scopeKey = `${userId ?? 'anon'}:${editParam ?? ''}`;
+    if (draftHydratedFor === scopeKey) return;
+
+    if (editParam && user) {
+      let active = true;
+      setLoadingEdit(true);
+      setServerError(null);
+      apiJson<
+        BackendContributionDetail & { location?: BackendContributionListItem['location'] }
+      >(`/api/contributions/${encodeURIComponent(editParam)}?analysis=false`, {
+        credentials: 'include',
+      })
+        .then((detail) => {
+          if (!active) return;
+          if (detail.status === 'approved') {
+            setServerError({
+              message: 'This contribution is already published and cannot be replaced here.',
+              signIn: false,
+            });
+            setValues(EMPTY_VALUES);
+            setEditingId(undefined);
+          } else {
+            setValues(draftFromDetail(detail));
+            setEditingId(detail.id);
+            setClientRequestId(createClientRequestId());
+            setReceipt(null);
+          }
+          setDraftInfo(null);
+          setDraftSavedAt(null);
+          setDraftHydratedFor(scopeKey);
+        })
+        .catch(() => {
+          if (!active) return;
+          setServerError({
+            message: 'Could not load that contribution for revision.',
+            signIn: false,
+          });
+          setDraftHydratedFor(scopeKey);
+        })
+        .finally(() => {
+          if (active) setLoadingEdit(false);
+        });
+      return () => {
+        active = false;
+      };
+    }
+
+    const stored = loadDraft(userId);
+    if (stored) {
+      setValues(stored.values);
+      setClientRequestId(stored.clientRequestId);
+      setEditingId(userId ? stored.editingId : undefined);
+      setDraftInfo({ savedAt: stored.savedAt });
+    } else {
+      setValues(EMPTY_VALUES);
+      setClientRequestId(createClientRequestId());
+      setEditingId(undefined);
+      setDraftInfo(null);
+      setDraftSavedAt(null);
+    }
+    setTouched({});
+    setSubmitAttempted(false);
+    setReceipt(null);
+    setDraftHydratedFor(scopeKey);
+  }, [authResolved, userId, editParam, draftHydratedFor, user]);
+
   /* Keep an on-device draft of the text fields while writing. Files are
      never drafted (they cannot be restored), and the UI says so. */
   useEffect(() => {
+    const scopeKey = `${userId ?? 'anon'}:${editParam ?? ''}`;
+    if (!authResolved || draftHydratedFor !== scopeKey || loadingEdit) return;
     if (!hasDraftContent(values)) {
-      clearDraft();
+      clearDraft(userId);
       setDraftSavedAt(null);
       return;
     }
     const t = window.setTimeout(() => {
-      const saved = saveDraft(values);
+      const saved = saveDraft(values, { userId, clientRequestId, editingId });
       if (saved) setDraftSavedAt(saved);
     }, 450);
     return () => window.clearTimeout(t);
-  }, [values]);
+  }, [values, userId, clientRequestId, editingId, authResolved, draftHydratedFor, editParam, loadingEdit]);
 
   useEffect(() => {
     if (receipt) receiptRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -177,13 +311,20 @@ export default function ContributionForm() {
   });
 
   const discardDraft = () => {
-    clearDraft();
+    clearDraft(userId);
     setValues(EMPTY_VALUES);
     setFiles(EMPTY_FILES);
+    setClientRequestId(createClientRequestId());
+    setEditingId(undefined);
     setTouched({});
     setSubmitAttempted(false);
     setDraftInfo(null);
     setDraftSavedAt(null);
+    if (editParam) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('edit');
+      setSearchParams(next, { replace: true });
+    }
   };
 
   const onDownloadCopy = () => {
@@ -192,7 +333,7 @@ export default function ContributionForm() {
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || submittingRef.current) return;
 
     const allTouched: Record<string, boolean> = {};
     Object.keys(EMPTY_VALUES).forEach((k) => (allTouched[k] = true));
@@ -215,14 +356,18 @@ export default function ContributionForm() {
       panel?.scrollIntoView({ block: 'center' });
       return;
     }
+    submittingRef.current = true;
     setSubmitting(true);
-    const result = await submitContribution(values, files, atlas.mapId);
+    const result = await submitContribution(values, files, atlas.mapId, {
+      clientRequestId,
+      replaceId: editingId,
+    });
+    submittingRef.current = false;
     setSubmitting(false);
 
     if (!result.ok) {
-      // Nothing was received. The draft stays exactly where it is; the
-      // banner says what happened and offers a downloadable copy.
-      saveDraft(values);
+      // Nothing was saved. Keep the draft and its idempotency key so retries stay safe.
+      saveDraft(values, { userId, clientRequestId, editingId });
       setServerError({ message: result.message, signIn: result.code === 'AUTH_REQUIRED' });
       return;
     }
@@ -230,16 +375,43 @@ export default function ContributionForm() {
     setLastSubmitted({ values, files: filesMeta(files) });
     setReceipt(result.receipt);
     if (result.receipt.reviewStatus === 'changes_requested') {
-      saveDraft(values);
+      // Keep the draft bound to the saved DB record so resubmitting revises it via PATCH
+      // with a fresh idempotency key instead of creating a duplicate row.
+      const nextRequestId = createClientRequestId();
+      setEditingId(result.receipt.id);
+      setClientRequestId(nextRequestId);
+      const saved = saveDraft(
+        { ...values, declaration: false },
+        { userId, clientRequestId: nextRequestId, editingId: result.receipt.id },
+      );
+      if (saved) setDraftSavedAt(saved);
+      setValues((current) => ({ ...current, declaration: false }));
+      if (editParam) {
+        setDraftHydratedFor(`${userId ?? 'anon'}:${result.receipt.id}`);
+        const next = new URLSearchParams(searchParams);
+        next.set('edit', result.receipt.id);
+        setSearchParams(next, { replace: true });
+      }
       return;
     }
-    clearDraft();
+
+    clearDraft(userId);
     setDraftInfo(null);
     setDraftSavedAt(null);
+    setEditingId(undefined);
+    setClientRequestId(createClientRequestId());
     setValues(EMPTY_VALUES);
     setFiles(EMPTY_FILES);
     setTouched({});
     setSubmitAttempted(false);
+    if (editParam) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('edit');
+      setSearchParams(next, { replace: true });
+    }
+    if (result.receipt.reviewStatus === 'published') {
+      void refreshFolklore();
+    }
   };
 
   const invalidFields = Object.entries(errors).filter(([, msg]) => Boolean(msg));
@@ -275,14 +447,26 @@ export default function ContributionForm() {
               aria-labelledby="contribution-receipt-title"
               role="status"
             >
-              <p className="section-label">Submission received</p>
+              <p className="section-label">
+                {receipt.reviewStatus === 'published'
+                  ? 'Saved and published'
+                  : receipt.reviewStatus === 'changes_requested'
+                    ? 'Changes needed before publication'
+                    : 'Saved for review'}
+              </p>
               <h2 id="contribution-receipt-title" className="contribution__receipt-title">
-                Thank you — your account is <em>received</em>
+                {receipt.reviewStatus === 'published' ? (
+                  <>Thank you — your account is <em>published</em></>
+                ) : receipt.reviewStatus === 'changes_requested' ? (
+                  <>Your account is saved — <em>revise before publishing</em></>
+                ) : (
+                  <>Thank you — your account is <em>saved</em></>
+                )}
               </h2>
               <p className="contribution__receipt-ref">
                 Reference <strong>{receipt.reference}</strong>
                 <span aria-hidden="true"> · </span>
-                received{' '}
+                saved{' '}
                 {new Date(receipt.receivedAt).toLocaleString([], {
                   day: 'numeric',
                   month: 'long',
@@ -293,21 +477,23 @@ export default function ContributionForm() {
               </p>
               <p className="contribution__receipt-stamp">
                 {receipt.reviewStatus === 'published' ? 'Published · Unverified'
-                  : receipt.reviewStatus === 'changes_requested' ? 'Changes requested'
+                  : receipt.reviewStatus === 'changes_requested' ? 'Changes requested · Not yet in Library'
                   : 'Pending review'}
               </p>
               <p className="contribution__receipt-body">
-                “{lastSubmitted.values.title}” has been stored exactly as you entered it,
-                under the provenance you stated (
+                {receipt.duplicate
+                  ? 'This contribution was already saved in the database — no duplicate was created. '
+                  : ''}
+                “{lastSubmitted.values.title}” has been saved to the database under the provenance you stated (
                 {ACCOUNT_BASES.find((b) => b.id === lastSubmitted.values.accountBasis)?.label ??
                   'your stated basis'}
                 ). {receipt.reason}
               </p>
               <p className="contribution__receipt-actions">
                 {receipt.reviewStatus === 'published' && receipt.storyId && (
-                  <a href={`/story/${encodeURIComponent(receipt.storyId)}`} className="btn btn--primary btn--md">
+                  <Link to={`/story/${encodeURIComponent(receipt.storyId)}`} className="btn btn--primary btn--md">
                     Open published entry
-                  </a>
+                  </Link>
                 )}
                 <button
                   type="button"
@@ -322,19 +508,47 @@ export default function ContributionForm() {
                 >
                   Download your copy
                 </button>
+                <Link to="/sign-in" className="btn btn--secondary btn--md">
+                  My saved contributions
+                </Link>
                 <Link to="/libraries#lib-shelves" className="btn btn--secondary btn--md">
                   Browse the Library
                 </Link>
-                <button
-                  type="button"
-                  className="btn btn--primary btn--md"
-                  onClick={() => {
-                    formRef.current?.scrollIntoView({ behavior: 'smooth' });
-                    window.setTimeout(() => titleInputRef.current?.focus(), 350);
-                  }}
-                >
-                    {receipt.reviewStatus === 'changes_requested' ? 'Edit and resubmit' : 'Add another account'}
-                </button>
+                {receipt.reviewStatus === 'changes_requested' ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn--primary btn--md"
+                      onClick={() => {
+                        formRef.current?.scrollIntoView({ behavior: 'smooth' });
+                        window.setTimeout(() => titleInputRef.current?.focus(), 350);
+                      }}
+                    >
+                      Edit and resubmit
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--md"
+                      onClick={() => {
+                        setReceipt(null);
+                        discardDraft();
+                      }}
+                    >
+                      Start a new account
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn--primary btn--md"
+                    onClick={() => {
+                      formRef.current?.scrollIntoView({ behavior: 'smooth' });
+                      window.setTimeout(() => titleInputRef.current?.focus(), 350);
+                    }}
+                  >
+                    Add another account
+                  </button>
+                )}
               </p>
             </section>
           )}
@@ -923,10 +1137,16 @@ export default function ContributionForm() {
                 <button
                   type="submit"
                   className="btn btn--primary btn--md"
-                  disabled={submitting}
-                  aria-busy={submitting}
+                  disabled={submitting || loadingEdit}
+                  aria-busy={submitting || loadingEdit}
                 >
-                  {submitting ? 'Sending…' : 'Submit this account'}
+                  {submitting
+                    ? 'Sending…'
+                    : loadingEdit
+                      ? 'Loading…'
+                      : editingId
+                        ? 'Resubmit changes'
+                        : 'Submit this account'}
                 </button>
                 <button
                   type="button"

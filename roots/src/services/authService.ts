@@ -18,6 +18,7 @@
  * returned when the backend actually sent one.
  */
 
+import { useSyncExternalStore } from 'react';
 import { apiConfig } from '../config/apiConfig';
 import { ApiError } from './apiClient';
 import {
@@ -139,6 +140,33 @@ function failureFrom(err: unknown): AuthResult {
 /* ------------------------------------------------------------------ */
 
 let currentUser: AuthUser | null = null;
+let authResolved = false;
+let currentUserPromise: Promise<AuthUser | null> | null = null;
+const authListeners = new Set<() => void>();
+
+function notifyAuthChanged(): void {
+  authListeners.forEach((fn) => fn());
+}
+
+function setCurrentUser(user: AuthUser | null, resolved = true): void {
+  currentUser = user;
+  if (resolved) authResolved = true;
+  notifyAuthChanged();
+}
+
+function subscribeAuth(listener: () => void): () => void {
+  authListeners.add(listener);
+  return () => {
+    authListeners.delete(listener);
+  };
+}
+
+/** React hook synced with the backend-confirmed auth session. */
+export function useAuthUser(): { user: AuthUser | null; resolved: boolean } {
+  const user = useSyncExternalStore(subscribeAuth, () => currentUser);
+  const resolved = useSyncExternalStore(subscribeAuth, () => authResolved);
+  return { user, resolved };
+}
 
 /** The last user the backend confirmed, or null. Synchronous getter. */
 export function getCurrentUser(): AuthUser | null {
@@ -149,7 +177,7 @@ if (typeof window !== 'undefined') {
   // Any authenticated call answering 401 means the cookie session is
   // gone (expired/revoked) — drop the cached identity immediately.
   window.addEventListener(SESSION_EXPIRED_EVENT, () => {
-    currentUser = null;
+    setCurrentUser(null, true);
   });
 }
 
@@ -160,10 +188,22 @@ if (typeof window !== 'undefined') {
  * outage for “signed out”.
  */
 export async function fetchCurrentUser(): Promise<AuthUser | null> {
-  if (!apiConfig.isConfigured) return null;
-  const me = await backendMe();
-  currentUser = me ? toAuthUser(me) : null;
-  return currentUser;
+  if (!apiConfig.isConfigured) {
+    setCurrentUser(null, true);
+    return null;
+  }
+  if (!currentUserPromise) {
+    currentUserPromise = backendMe()
+      .then((me) => {
+        const next = me ? toAuthUser(me) : null;
+        setCurrentUser(next, true);
+        return next;
+      })
+      .finally(() => {
+        currentUserPromise = null;
+      });
+  }
+  return currentUserPromise;
 }
 
 /** End the backend session and clear the local cache. */
@@ -174,7 +214,7 @@ export async function signOut(): Promise<void> {
     // Local state is cleared either way; a failed logout call must not
     // strand the UI in a signed-in state.
   } finally {
-    currentUser = null;
+    setCurrentUser(null, true);
   }
 }
 
@@ -189,8 +229,9 @@ export async function signIn(payload: SignInPayload): Promise<AuthResult> {
   try {
     const user = unwrapUser(await backendLogin(payload.email, payload.password));
     if (!user) return { ok: false, code: 'SERVER', message: MESSAGES.SERVER };
-    currentUser = toAuthUser(user);
-    return { ok: true, user: currentUser };
+    const authUser = toAuthUser(user);
+    setCurrentUser(authUser, true);
+    return { ok: true, user: authUser };
   } catch (err) {
     return failureFrom(err);
   }
@@ -210,8 +251,9 @@ export async function signUp(payload: SignUpPayload): Promise<AuthResult> {
       await backendSignup({ name: payload.fullName, email: payload.email, password: payload.password }),
     );
     if (!user) return { ok: false, code: 'SERVER', message: MESSAGES.SERVER };
-    currentUser = toAuthUser(user);
-    return { ok: true, user: currentUser };
+    const authUser = toAuthUser(user);
+    setCurrentUser(authUser, true);
+    return { ok: true, user: authUser };
   } catch (err) {
     return failureFrom(err);
   }

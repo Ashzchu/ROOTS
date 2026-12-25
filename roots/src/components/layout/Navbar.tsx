@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import Container from '../ui/Container';
 import Logo from '../ui/Logo';
 import { primaryNav } from '../../data/navigation';
+import { useAuthUser } from '../../services/authService';
 import './Navbar.css';
 
 /**
@@ -13,6 +14,7 @@ import './Navbar.css';
 export default function Navbar() {
   const [isMenuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
+  const { user } = useAuthUser();
 
   // Close the mobile panel whenever the route changes.
   useEffect(() => {
@@ -67,7 +69,7 @@ export default function Navbar() {
                       .join(' ')
                   }
                 >
-                  {item.label}
+                  {item.to === '/sign-in' && user ? 'Account' : item.label}
                 </NavLink>
               </li>
             ))}

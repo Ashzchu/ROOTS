@@ -44,6 +44,15 @@ export function namedContributors(story: StoryRecord): ResolvedContributor[] {
       credit: c.credit,
     });
   }
+  if (!out.length && story.contributor.trim()) {
+    out.push({
+      id: `contributor:${story.id}`,
+      name: story.contributor.trim(),
+      kind: 'contributor',
+      place: story.village,
+      credit: 'Contributed account',
+    });
+  }
   return out;
 }
 

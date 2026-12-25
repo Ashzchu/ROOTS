@@ -47,9 +47,15 @@ export interface SubmissionReceipt {
   reviewStatus: 'pending_review' | 'published' | 'changes_requested';
   reason?: string;
   storyId?: string;
+  duplicate?: boolean;
   verificationStatus: 'unverified';
   historicallyVerified: false;
   receivedAt: string;
+}
+
+export interface SubmitOptions {
+  clientRequestId?: string;
+  replaceId?: string;
 }
 
 export type SubmitResult =
@@ -147,6 +153,7 @@ interface BackendContributionInput {
   visibility: 'public';
   sensitive: false;
   consent: boolean;
+  clientRequestId?: string;
 }
 
 /** Frontend CategoryId -> backend library category slug. */
@@ -159,7 +166,11 @@ const FRONTEND_TO_BACKEND_CATEGORY: Record<string, string> = {
   oral: 'oral-histories',
 };
 
-function toBackendInput(values: ContributionValues, mapId?: number): BackendContributionInput {
+function toBackendInput(
+  values: ContributionValues,
+  mapId?: number,
+  clientRequestId?: string,
+): BackendContributionInput {
   const translation = values.translatedVersion.trim();
   const text = translation
     ? `${values.description}\n\n— Translated version —\n${values.translatedVersion}`
@@ -185,6 +196,7 @@ function toBackendInput(values: ContributionValues, mapId?: number): BackendCont
     visibility: 'public',
     sensitive: false,
     consent: values.declaration,
+    ...(clientRequestId ? { clientRequestId } : {}),
   };
 
   const source = values.source.trim();
@@ -255,6 +267,7 @@ export async function submitContribution(
   values: ContributionValues,
   files: FilesByField,
   mapId?: number,
+  options: SubmitOptions = {},
 ): Promise<SubmitResult> {
   if (!apiConfig.isConfigured) {
     return { ok: false, code: 'NOT_CONFIGURED', message: MESSAGES.NOT_CONFIGURED };
@@ -267,11 +280,16 @@ export async function submitContribution(
     return { ok: false, code: 'ATTACHMENTS_UNSUPPORTED', message: MESSAGES.ATTACHMENTS_UNSUPPORTED };
   }
 
+  const endpoint = options.replaceId
+    ? `/api/contributions/${encodeURIComponent(options.replaceId)}`
+    : '/api/contributions';
+  const method = options.replaceId ? 'PATCH' : 'POST';
+
   let response: Response;
   try {
-    response = await apiFetch('/api/contributions', {
-      method: 'POST',
-      json: toBackendInput(values, mapId),
+    response = await apiFetch(endpoint, {
+      method,
+      json: toBackendInput(values, mapId, options.clientRequestId),
       timeoutMs: 60_000,
     });
   } catch (err) {
@@ -295,13 +313,16 @@ export async function submitContribution(
 
   if (!response.ok) {
     const code = codeForStatus(response.status);
-    const serverMessage = code === 'VALIDATION' && typeof data?.detail === 'string'
-      ? data.detail : null;
+    const serverMessage =
+      (code === 'VALIDATION' || response.status === 409) && typeof data?.detail === 'string'
+        ? data.detail
+        : null;
     return { ok: false, code, message: serverMessage ?? MESSAGES[code] };
   }
 
   const id = typeof data?.id === 'string' ? data.id : null;
-  if (!id) {
+  const status = typeof data?.status === 'string' ? data.status : null;
+  if (!id || !status) {
     // Accepted, but nothing quotable came back — never fabricate a receipt.
     return { ok: false, code: 'SERVER', message: MESSAGES.SERVER };
   }
@@ -321,10 +342,11 @@ export async function submitContribution(
       id,
       reference: typeof data?.reference === 'string' ? data.reference : id,
       // Never upgrade what the server said.
-      reviewStatus: data?.status === 'approved' ? 'published'
-        : data?.status === 'request_changes' ? 'changes_requested' : 'pending_review',
+      reviewStatus: status === 'approved' ? 'published'
+        : status === 'request_changes' ? 'changes_requested' : 'pending_review',
       reason: typeof lastReview?.reason === 'string' ? lastReview.reason : undefined,
       storyId: typeof data?.storyId === 'string' ? data.storyId : undefined,
+      duplicate: Boolean(data?.duplicate),
       verificationStatus: 'unverified',
       historicallyVerified: false,
       receivedAt: received,

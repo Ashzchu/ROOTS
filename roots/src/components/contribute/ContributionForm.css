@@ -547,6 +547,19 @@
   .contribution__server-error-actions .btn {
     white-space: normal;
     text-align: center;
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .contribution__input {
+    font-size: 16px;
+  }
+
+  .contribution__draft-discard {
+    display: inline-block;
+    margin-left: 0;
+    margin-top: 0.35rem;
+    white-space: normal;
   }
 
   .contribution__section {

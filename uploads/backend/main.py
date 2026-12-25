@@ -41,6 +41,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import categorise, db, library, library_entries
@@ -190,9 +191,101 @@ def item_detail_out(item: db.Item, place: db.Place | None, accounts: list[db.Acc
     }
 
 
-def contribution_list_item(c: db.Contribution) -> dict:
-    return {"id": c.id, "status": c.status, "title": c.title, "placeId": c.place_id,
-            "language": c.language, "updatedAt": c.updated_at}
+def _normalized_text(value: str | None) -> str:
+    return " ".join((value or "").split()).casefold()
+
+
+def _submission_key_id(user_id: str, client_request_id: str | None) -> str | None:
+    cleaned = (client_request_id or "").strip()
+    return f"{user_id}:{cleaned}" if cleaned else None
+
+
+def _existing_contribution(
+    session: Session,
+    user_id: str,
+    place_id: str,
+    title: str,
+    text: str,
+    client_request_id: str | None,
+) -> db.Contribution | None:
+    key_id = _submission_key_id(user_id, client_request_id)
+    if key_id:
+        key_row = session.get(db.SubmissionKey, key_id)
+        if key_row and key_row.user_id == user_id:
+            existing = session.get(db.Contribution, key_row.contribution_id)
+            if existing and existing.author_id == user_id:
+                return existing
+    norm_title = _normalized_text(title)
+    norm_text = _normalized_text(text)
+    candidates = (
+        session.query(db.Contribution)
+        .filter(
+            db.Contribution.author_id == user_id,
+            db.Contribution.place_id == place_id,
+            db.Contribution.status != "withdrawn",
+        )
+        .order_by(db.Contribution.created_at.desc())
+        .all()
+    )
+    for row in candidates:
+        if _normalized_text(row.title) == norm_title and _normalized_text(row.text) == norm_text:
+            return row
+    return None
+
+
+def _record_submission_key(session: Session, user_id: str, contribution_id: str,
+                           client_request_id: str | None) -> None:
+    key_id = _submission_key_id(user_id, client_request_id)
+    if not key_id or session.get(db.SubmissionKey, key_id):
+        return
+    session.add(db.SubmissionKey(id=key_id, user_id=user_id, contribution_id=contribution_id))
+
+
+def contribution_list_item(c: db.Contribution, place: db.Place | None = None,
+                           last_review: db.Review | None = None) -> dict:
+    out = {
+        "id": c.id,
+        "status": c.status,
+        "title": c.title,
+        "placeId": c.place_id,
+        "language": c.language,
+        "updatedAt": c.updated_at,
+        "createdAt": c.created_at,
+        "category": c.category,
+        "storyId": c.story_id,
+        "sourceLabel": c.source_label,
+        "attribution": c.attribution,
+        "reason": last_review.reason if last_review else None,
+    }
+    if place:
+        out["location"] = {
+            "id": place.id, "name": place.name, "district": place.district,
+            "state": place.state, "country": place.country,
+            **gazetteer.coordinates(place),
+        }
+    return out
+
+
+def _serialize_contribution_rows(session: Session, rows: list[db.Contribution]) -> list[dict]:
+    if not rows:
+        return []
+    places_by_id = {
+        place.id: place for place in session.query(db.Place).filter(
+            db.Place.id.in_({c.place_id for c in rows})
+        )
+    }
+    last_reviews: dict[str, db.Review] = {}
+    for review in (
+        session.query(db.Review)
+        .filter(db.Review.contribution_id.in_([c.id for c in rows]))
+        .order_by(db.Review.at.asc())
+        .all()
+    ):
+        last_reviews[review.contribution_id] = review
+    return [
+        contribution_list_item(c, places_by_id.get(c.place_id), last_reviews.get(c.id))
+        for c in rows
+    ]
 
 
 def paged(items: list, total: int, limit: int, offset: int) -> dict:
@@ -580,6 +673,7 @@ class ContributionIn(BaseModel):
     visibility: str = "public"
     sensitive: bool = False
     consent: bool = False
+    clientRequestId: str | None = Field(default=None, min_length=8, max_length=120)
 
     def validate(self, session: Session, *, save_place: bool = False) -> str:
         if bool(self.placeId) == bool(self.location):
@@ -647,15 +741,41 @@ def analyze_contribution(body: ContributionIn, request: Request,
 
 
 @app.post("/api/contributions", status_code=201)
-def submit_contribution(body: ContributionIn, request: Request,
+def submit_contribution(body: ContributionIn, request: Request, response: Response,
                         session: Session = Depends(get_session)):
     user = require_user(request, session)
     place_id = body.validate(session, save_place=True)
+    existing = _existing_contribution(
+        session, user.id, place_id, body.title, body.text, body.clientRequestId
+    )
+    if existing is not None:
+        _record_submission_key(session, user.id, existing.id, body.clientRequestId)
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+        response.status_code = 200
+        detail = contribution_detail(session, existing, include_analysis=False)
+        detail["duplicate"] = True
+        return detail
     c = db.Contribution(author_id=user.id, status="pending")
     _apply_input(c, body, place_id)
     session.add(c)
     automatic_review(session, c, body.accountBasis)
-    session.commit()
+    _record_submission_key(session, user.id, c.id, body.clientRequestId)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        winner = _existing_contribution(
+            session, user.id, place_id, body.title, body.text, body.clientRequestId
+        )
+        if winner is None:
+            raise HTTPException(409, "A matching contribution was just saved. Please refresh.")
+        response.status_code = 200
+        detail = contribution_detail(session, winner, include_analysis=False)
+        detail["duplicate"] = True
+        return detail
     return contribution_detail(session, c, include_analysis=False)
 
 
@@ -666,7 +786,7 @@ def my_contributions(limit: int = Query(15, ge=1, le=100), offset: int = Query(0
     query = session.query(db.Contribution).filter_by(author_id=user.id)
     total = query.count()
     rows = query.order_by(db.Contribution.updated_at.desc()).limit(limit).offset(offset).all()
-    return paged([contribution_list_item(c) for c in rows], total, limit, offset)
+    return paged(_serialize_contribution_rows(session, rows), total, limit, offset)
 
 
 @app.get("/api/contributions/queue")
@@ -677,7 +797,7 @@ def contribution_queue(status: str = "pending", limit: int = Query(15, ge=1, le=
     query = session.query(db.Contribution).filter_by(status=status)
     total = query.count()
     rows = query.order_by(db.Contribution.updated_at.desc()).limit(limit).offset(offset).all()
-    return paged([contribution_list_item(c) for c in rows], total, limit, offset)
+    return paged(_serialize_contribution_rows(session, rows), total, limit, offset)
 
 
 def _get_contribution(session: Session, cid: str, user: db.User) -> db.Contribution:
@@ -690,15 +810,27 @@ def _get_contribution(session: Session, cid: str, user: db.User) -> db.Contribut
 
 
 @app.get("/api/contributions/{cid}")
-def one_contribution(cid: str, request: Request, session: Session = Depends(get_session)):
+def one_contribution(cid: str, analysis: bool = True, request: Request = None,
+                     session: Session = Depends(get_session)):
     user = require_user(request, session)
-    return contribution_detail(session, _get_contribution(session, cid, user))
+    return contribution_detail(session, _get_contribution(session, cid, user),
+                               include_analysis=analysis)
 
 
 @app.patch("/api/contributions/{cid}")
-def replace_contribution(cid: str, body: ContributionIn, request: Request,
+def replace_contribution(cid: str, body: ContributionIn, request: Request, response: Response,
                          session: Session = Depends(get_session)):
     user = require_user(request, session)
+    key_id = _submission_key_id(user.id, body.clientRequestId)
+    if key_id:
+        key_row = session.get(db.SubmissionKey, key_id)
+        if key_row and key_row.user_id == user.id:
+            existing = session.get(db.Contribution, key_row.contribution_id)
+            if existing and existing.author_id == user.id:
+                response.status_code = 200
+                detail = contribution_detail(session, existing, include_analysis=False)
+                detail["duplicate"] = True
+                return detail
     old = _get_contribution(session, cid, user)
     if old.author_id != user.id:
         raise HTTPException(403, "Only the contributor can revise this account.")
@@ -708,9 +840,24 @@ def replace_contribution(cid: str, body: ContributionIn, request: Request,
     new = db.Contribution(author_id=user.id, status="pending", replaces_id=old.id)
     _apply_input(new, body, place_id)
     old.status = "withdrawn"
+    old.updated_at = _now()
     session.add(new)
     automatic_review(session, new, body.accountBasis)
-    session.commit()
+    _record_submission_key(session, user.id, new.id, body.clientRequestId)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        if key_id:
+            key_row = session.get(db.SubmissionKey, key_id)
+            if key_row and key_row.user_id == user.id:
+                existing = session.get(db.Contribution, key_row.contribution_id)
+                if existing and existing.author_id == user.id:
+                    response.status_code = 200
+                    detail = contribution_detail(session, existing, include_analysis=False)
+                    detail["duplicate"] = True
+                    return detail
+        raise HTTPException(409, "This revision was already saved. Please refresh.")
     return contribution_detail(session, new)
 
 
@@ -786,6 +933,7 @@ def publish_contribution(session, c, story_id=None, requested_relation=None, *, 
     ))
     c.status = "approved"
     c.story_id = item.id
+    c.updated_at = _now()
     session.flush()
     # Automatic categorisation safety net for newly published stories
     # whose category is still undetermined.
@@ -962,7 +1110,7 @@ def programmer_status(request: Request, session: Session = Depends(get_session))
     for name, model in (("users", db.User), ("sessions", db.Session), ("places", db.Place),
                         ("items", db.Item), ("accounts", db.Account),
                         ("contributions", db.Contribution), ("reviews", db.Review),
-                        ("requests", db.Request)):
+                        ("requests", db.Request), ("submission_keys", db.SubmissionKey)):
         tables[name] = session.query(func.count(model.id)).scalar()
     provider = db.provider_name()
     path = None

@@ -46,6 +46,7 @@ export interface StoryRecord {
   sourceUrl?: string;
   library?: { zone: string; type: string; reference: string | null };
   automaticallyPublished?: boolean;
+  backendCategory?: string;
   id: string;
   title: string;
   category: CategoryId;

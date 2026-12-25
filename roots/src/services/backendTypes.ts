@@ -275,6 +275,21 @@ export interface BackendContributionListItem {
   placeId: string;
   language: string;
   updatedAt: string;
+  createdAt?: string;
+  category?: string;
+  storyId?: string | null;
+  sourceLabel?: string | null;
+  attribution?: string | null;
+  reason?: string | null;
+  location?: {
+    id: string;
+    name: string;
+    district: string;
+    state: string;
+    country: string;
+    latitude?: number | null;
+    longitude?: number | null;
+  } | null;
 }
 
 /** Paged envelope for contribution lists [ui: pager()]. */

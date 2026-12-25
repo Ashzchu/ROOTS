@@ -13,9 +13,10 @@
  */
 
 import { apiConfig } from '../config/apiConfig';
-import { ApiError } from './apiClient';
-import { backendContribution, backendMe, backendMyContributions, backendPlaces } from './backendClient';
+import { apiJson, ApiError } from './apiClient';
+import { backendMe, backendMyContributions } from './backendClient';
 import { toAuthUser, type AuthUser } from './authService';
+import type { BackendContributionDetail, BackendContributionListItem } from './backendTypes';
 import type { PublicSubmission } from '../corroboration/accounts';
 
 export type UserProfile = AuthUser;
@@ -32,34 +33,42 @@ export async function fetchProfile(): Promise<UserProfile | null> {
 }
 
 /**
- * Submissions made by the signed-in user, projected onto the
- * `PublicSubmission` shape the corroboration picker uses. The backend
- * stores no front-end reference/taxonomy fields, so `reference` is the
- * server record id and unknown fields (contributor type, account
- * basis) are empty strings — never invented values. Verification is
- * always reported `unverified`.
- *
- * Requires a backend: rejects with `NOT_CONFIGURED` while none is set,
- * so a future UI must handle the no-accounts state explicitly instead
- * of showing an empty list by accident.
+ * Direct database list of the signed-in user's contributions (newest first).
+ * Works for all locations including newly proposed places.
  */
-export async function fetchMyContributions(): Promise<PublicSubmission[]> {
+export async function fetchMyContributionItems(): Promise<BackendContributionListItem[]> {
   if (!apiConfig.isConfigured) {
     throw new ApiError(
       'NOT_CONFIGURED',
       'Accounts are not available yet — no backend is connected to this build.',
     );
   }
-  const [page, places] = await Promise.all([
-    backendMyContributions({ limit: 100, offset: 0 }),
-    backendPlaces(),
-  ]);
-  const placeById = new Map(places.map((p) => [p.id, p]));
+  const collected: BackendContributionListItem[] = [];
+  for (let page = 0; page < 10; page += 1) {
+    const res = await backendMyContributions({ limit: 100, offset: collected.length });
+    collected.push(...res.items);
+    if (!res.items.length || collected.length >= res.total) break;
+  }
+  return collected;
+}
 
+/**
+ * Submissions made by the signed-in user, projected onto the
+ * `PublicSubmission` shape. Uses `detail.location` directly so
+ * contributions at newly proposed locations retain their place metadata.
+ */
+export async function fetchMyContributions(): Promise<PublicSubmission[]> {
+  const items = await fetchMyContributionItems();
   return Promise.all(
-    page.items.map(async (item) => {
-      const detail = await backendContribution(item.id);
-      const place = placeById.get(detail.placeId);
+    items.map(async (item) => {
+      const detail = await apiJson<
+        BackendContributionDetail & {
+          location?: BackendContributionListItem['location'];
+        }
+      >(`/api/contributions/${encodeURIComponent(item.id)}?analysis=false`, {
+        credentials: 'include',
+      });
+      const place = detail.location ?? item.location;
       return {
         id: item.id,
         reference: item.id,

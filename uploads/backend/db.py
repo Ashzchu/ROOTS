@@ -218,6 +218,15 @@ class StoryLink(Base):
     type = Column(String, nullable=False, default="related")
 
 
+class SubmissionKey(Base):
+    """Idempotency ledger preventing duplicate contribution rows."""
+    __tablename__ = "submission_keys"
+    id = Column(String, primary_key=True)  # f"{user_id}:{client_request_id}"
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    contribution_id = Column(String, ForeignKey("contributions.id"), nullable=False, index=True)
+    created_at = Column(String, nullable=False, default=_now)
+
+
 _engine = None
 _Session = None
 

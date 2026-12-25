@@ -62,7 +62,7 @@ export default function ResourceShelves({ tilt, openReader, savedIds, loading, f
         <input id="inventory-query" type="search" aria-label="Search contributions"
           placeholder="Search titles, stories, places or contributors" value={query}
           onChange={event => update('q', event.target.value)} />
-        <select aria-label="Category" value={selection} onChange={event => update('category', event.target.value)}>
+        <select aria-label="Category" value={selection === 'all' ? '' : selection} onChange={event => update('category', event.target.value)}>
           <option value="">All categories</option>
           {categories.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
         </select>

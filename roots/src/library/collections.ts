@@ -218,6 +218,21 @@ const collectionCategories: Record<string, CategoryId> = {
 /** Records shelved in a collection, resolved in shelf order. */
 export function collectionStories(collection: LibraryCollection): StoryRecord[] {
   if (!isUsingMockData()) {
+    if (collection.id === 'historical-accounts') {
+      return stories.filter(
+        (story) =>
+          story.backendCategory === 'historical-narratives' ||
+          story.library?.zone === 'Historical Accounts',
+      );
+    }
+    if (collection.id === 'folklore-archives') {
+      return stories.filter(
+        (story) =>
+          story.category === 'folklore' &&
+          story.backendCategory !== 'historical-narratives' &&
+          story.library?.zone !== 'Historical Accounts',
+      );
+    }
     return stories.filter((story) => story.category === collectionCategories[collection.id]);
   }
   return collection.storyIds
