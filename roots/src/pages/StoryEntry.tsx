@@ -69,8 +69,8 @@ export default function StoryEntry() {
       <p className="entry__summary">{story.summary}</p>
 
       <div className="entry__body">
-        {story.entry.map((para) => (
-          <p key={para.slice(0, 32)} className="entry__para">
+        {story.entry.map((para, idx) => (
+          <p key={`${idx}-${para.slice(0, 24)}`} className="entry__para">
             {para}
           </p>
         ))}

@@ -186,9 +186,15 @@ async function read(id) {
           if (i !== last) return;
           const title = (key) => {
             const n = graph.nodes.find((node) => node.id === key);
-            return n.type === 'related'
-              ? `<button class="text-btn" data-read="${esc(n.storyId)}">${esc(n.title)}</button>`
-              : `Account ${item.accounts.findIndex((a) => a.id === key) + 1}`;
+            if (!n) return esc(key);
+            if (n.type === 'story' || n.type === 'related') {
+              return n.storyId && n.storyId !== id
+                ? `<button class="text-btn" data-read="${esc(n.storyId)}">${esc(n.title)}</button>`
+                : esc(n.title || 'Story');
+            }
+            if (n.type === 'place') return esc(n.title || 'Place');
+            const idx = item.accounts.findIndex((a) => a.id === key);
+            return idx >= 0 ? `Account ${idx + 1}` : esc(n.title || 'Account');
           };
           right.innerHTML = `<h3>Narrative graph</h3>
             ${graph.edges.map((e) => `<div class="edge">${title(e.source)} <small>— ${words(e.type)} —</small> ${title(e.target)}</div>`).join('') || '<p>No connections recorded yet.</p>'}

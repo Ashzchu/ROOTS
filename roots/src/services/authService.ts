@@ -199,6 +199,12 @@ export async function fetchCurrentUser(): Promise<AuthUser | null> {
         setCurrentUser(next, true);
         return next;
       })
+      .catch((err) => {
+        // Ensure UI forms (e.g. draft loading/saving) never freeze waiting on /api/me.
+        authResolved = true;
+        notifyAuthChanged();
+        throw err;
+      })
       .finally(() => {
         currentUserPromise = null;
       });

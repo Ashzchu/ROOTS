@@ -36,25 +36,23 @@ function InfoShell({
   );
 }
 
-/** /forgot-password — honest help page while accounts are not yet available. */
+/** /forgot-password — account recovery help page. */
 export function ForgotPassword() {
   return (
     <InfoShell
       label="Account help"
       title="Forgot your password?"
-      intro="ROOTS accounts are not open yet, so there is no password to reset — and nothing to recover."
+      intro="Self-service email password reset is not enabled yet."
     >
       <div className="info-page__body">
         <p>
-          The sign-in and sign-up pages are in place so the experience is
-          ready, but no account service is connected yet. No account has
-          been created for anyone, and nothing you type into those forms is
-          sent anywhere or stored.
+          If you signed up and lost access to your password, contact your archive
+          steward or operator for assistance. You can still browse the atlas and
+          the library without signing in.
         </p>
         <p>
-          When accounts open, password reset will be available from this
-          page. Until then, everything in ROOTS — the atlas,
-          the library, and contributing a story — works without an account.
+          When automated password recovery is enabled, reset requests will be
+          handled from this page.
         </p>
       </div>
       <div className="info-page__actions">
@@ -89,11 +87,11 @@ export function TermsPage() {
 
         <h2>Review, and what &ldquo;unverified&rdquo; means</h2>
         <p>
-          Every submission enters review as <strong>pending</strong> and{' '}
-          <strong>unverified</strong>. ROOTS never presents a submission as
-          verified merely because it was sent in, and nothing is published
-          automatically — entries appear only after review. A submission
-          received today is not yet part of the public atlas.
+          Every submission is saved as <strong>unverified</strong>. ROOTS never
+          presents a submission as historically verified merely because it was
+          sent in. Accounts that pass automatic publication checks may appear in
+          the Library as unverified; others are saved with changes requested so
+          you can revise and resubmit them from your account.
         </p>
 
         <h2>Attribution is your choice</h2>
@@ -151,10 +149,10 @@ export function PrivacyPage() {
       <div className="info-page__body">
         <h2>Accounts</h2>
         <p>
-          ROOTS accounts are not available yet. The sign-in and sign-up forms
-          send nothing to any server and store nothing about you — they are
-          shown only so the experience is ready, and they say so plainly when
-          used.
+          When connected to the ROOTS backend, sign-in uses an HTTP-only session
+          cookie so your account and saved contributions persist across visits
+          until you sign out. Signing out ends only your session and never
+          deletes submitted contributions.
         </p>
 
         <h2>Contributions</h2>

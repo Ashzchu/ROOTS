@@ -247,6 +247,25 @@ function buildSearchIndex(): SearchEntry[] {
       contributorId: c.id,
     });
   }
+  const communityByName = new Map<string, StoryRecord[]>();
+  for (const s of stories) {
+    if (s.attribution === 'withheld' || s.contributors.length > 0) continue;
+    const name = s.contributor.trim();
+    if (!name) continue;
+    const list = communityByName.get(name) ?? [];
+    list.push(s);
+    communityByName.set(name, list);
+  }
+  for (const [name, records] of communityByName.entries()) {
+    add({
+      facet: 'contributor',
+      label: name,
+      context: `${records[0].village} · ${records.length} contribution${records.length === 1 ? '' : 's'}`,
+      plain: name,
+      recordIds: records.map((r) => r.id),
+      contributorId: `community:${fold(name)}`,
+    });
+  }
 
   // --- categories ---
   for (const cat of categories) {

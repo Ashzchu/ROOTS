@@ -56,8 +56,8 @@ export default function Reader({
         content: (
           <>
             <p className="lib-reader__lead">{story.summary}</p>
-            {story.entry.slice(0, 1).map((para) => (
-              <p key={para.slice(0, 32)} className="lib-reader__para">
+            {story.entry.slice(0, 1).map((para, idx) => (
+              <p key={`${idx}-${para.slice(0, 24)}`} className="lib-reader__para">
                 {para}
               </p>
             ))}
@@ -169,6 +169,8 @@ export default function Reader({
   const pageCount = pages.length;
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
   const [turn, setTurn] = useState<{ step: number; progress: number; finish?: boolean }>();
+  const turnRef = useRef(turn);
+  turnRef.current = turn;
   const turning = turn?.finish !== undefined;
 
   const finishTurn = useCallback((step: number, commit = true) => {
@@ -182,12 +184,14 @@ export default function Reader({
   }, [page, pages, turning]);
 
   useEffect(() => {
-    if (!turn || turn.finish === undefined) return;
+    const active = turnRef.current;
+    if (!active || active.finish === undefined) return;
     const frame = requestAnimationFrame(() => {
-      setTurn({ ...turn, progress: turn.finish ? 1 : 0 });
+      setTurn(prev => (prev ? { ...prev, progress: prev.finish ? 1 : 0 } : undefined));
     });
     const timer = window.setTimeout(() => {
-      if (turn.finish) setPage(page + turn.step);
+      const current = turnRef.current;
+      if (current?.finish) setPage(page + current.step);
       setTurn(undefined);
     }, 360);
     return () => { cancelAnimationFrame(frame); window.clearTimeout(timer); };
@@ -230,8 +234,8 @@ export default function Reader({
       finishTurn(Math.sign(dx));
     } else if (turn) {
       finishTurn(turn.step, false);
-    } else if (Math.abs(dx) < 5 && Math.abs(dy) < 5) {
-      const rect = scrollRef.current!.getBoundingClientRect();
+    } else if (Math.abs(dx) < 5 && Math.abs(dy) < 5 && scrollRef.current) {
+      const rect = scrollRef.current.getBoundingClientRect();
       const fraction = (start.x - rect.left) / rect.width;
       if (fraction > 0.8) finishTurn(1);
       if (fraction < 0.2) finishTurn(-1);

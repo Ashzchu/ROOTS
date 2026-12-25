@@ -87,7 +87,6 @@ export default function UnifiedSearch({
       setActiveCategories([hit.category]);
     }
 
-    setQuery(hit.label);
     onPick?.(hit);
 
     if (destination === 'explore') {

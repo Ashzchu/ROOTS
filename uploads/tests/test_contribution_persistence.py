@@ -340,3 +340,77 @@ def test_auto_category_and_library_coexistence(tmp_path, monkeypatch):
     for shelf in shelves.json()["shelves"]:
         assert len(shelf["items"]) == min(6, shelf["total"])
 
+
+def test_withdraw_unpublishes_and_security_guards(tmp_path, monkeypatch):
+    db_path = tmp_path / "guards.sqlite3"
+    client = _make_app_client(monkeypatch, db_path)
+    main._RATE_BUCKETS.clear()
+
+    signup = client.post(
+        "/api/auth/signup",
+        json={"name": "Priya Nair", "email": "priya@example.org", "password": "strong-password-999"},
+    )
+    assert signup.status_code == 200
+
+    story_text = (
+        "Along the backwater embankment, boatmakers carve seasonal timber hulls by hand "
+        "and chant old rhythm verses that help each apprentice align ribs without iron nails."
+    )
+    created = client.post(
+        "/api/contributions",
+        json=_valid_payload(
+            "Backwater Timber Verses",
+            story_text,
+            category="oral-histories",
+            client_request_id="req-priya-withdraw-1",
+        ),
+    )
+    assert created.status_code == 201
+    cid = created.json()["id"]
+    sid = created.json()["storyId"]
+    assert created.json()["status"] == "approved"
+
+    # LIKE wildcard escaping: '%%%' must not match arbitrary stories.
+    wild = client.get("/api/items?libraryOnly=false&q=%25%25%25")
+    assert wild.status_code == 200
+    assert wild.json()["total"] == 0
+
+    # Withdrawing an approved contribution unpublishes its public account & clears excerpt.
+    wd = client.post(f"/api/contributions/{cid}/withdraw")
+    assert wd.status_code == 200
+    item_after = client.get(f"/api/items/{sid}").json()
+    assert item_after["accounts"] == []
+    assert item_after["excerpt"] == ""
+    versions = client.get(f"/api/items/{sid}/versions").json()
+    assert len(versions) == 2
+
+    # Attempting to PATCH a withdrawn contribution must fail with 409.
+    resurrect = client.patch(
+        f"/api/contributions/{cid}",
+        json=_valid_payload(
+            "Backwater Timber Verses",
+            story_text,
+            category="oral-histories",
+            client_request_id="req-priya-resurrect-1",
+        ),
+    )
+    assert resurrect.status_code == 409
+
+    # _sql_dump works cleanly with managed connection context and omits sessions.
+    sql_dump = main._sql_dump()
+    assert "CREATE TABLE" in sql_dump
+    assert "INSERT INTO sessions" not in sql_dump
+    assert 'INSERT INTO "sessions"' not in sql_dump
+
+    # Rate limiting triggers 429 cleanly after threshold.
+    main._RATE_BUCKETS.clear()
+    statuses = [
+        client.post(
+            "/api/auth/login",
+            json={"email": "nobody@example.org", "password": "wrong-password-123"},
+        ).status_code
+        for _ in range(31)
+    ]
+    assert statuses[-1] == 429
+
+

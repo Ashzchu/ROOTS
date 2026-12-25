@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { apiConfig } from '../../config/apiConfig';
 import { apiGet, apiPost } from '../../services/apiClient';
 import type { ContributionValues } from '../../contributions/validation';
 
@@ -46,7 +47,10 @@ function CitySearch({ country, choose }: { country: string; choose: (p: Pin) => 
 
 export function useAtlasLocation({ country, state, district, village }: ContributionValues) {
   const key = JSON.stringify({ country, state, district, name: village });
-  const active = country.trim().length >= 2 && Boolean(village.trim() || district.trim());
+  const active =
+    apiConfig.isConfigured &&
+    country.trim().length >= 2 &&
+    Boolean(village.trim() || district.trim());
   const [response, setResponse] = useState<{ key: string; result: Result }>();
   const [selected, setSelected] = useState<Pin>();
   const [retry, setRetry] = useState(0);

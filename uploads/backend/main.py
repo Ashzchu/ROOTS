@@ -30,9 +30,12 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections import defaultdict
+from collections import defaultdict, deque
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from threading import Lock
+import time
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
@@ -60,8 +63,52 @@ SESSION_DAYS = 30
 LANGUAGE_RE = re.compile(r"^[a-z]{2,3}(-[a-zA-Z0-9]{2,8}){0,3}$")
 SOURCE_TYPES = ("oral", "observation", "document", "web", "unknown")
 
-app = FastAPI(title="ROOTS API", version="1.0.0")
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    db.init_db()
+    if not (os.environ.get("VERCEL") or db.provider_name() == "turso"):
+        session = db.session_factory()()
+        try:
+            from . import seed as _seed
+            _seed.seed_if_empty(session)
+            items = session.query(db.Item).all()
+            for item in items:
+                item.text = "\n\n".join(a.text for a in published_accounts(session, item.id))
+            contributions = session.query(db.Contribution).all()
+            categorise.backfill(items, contributions)
+            session.commit()
+        finally:
+            session.close()
+    yield
+
+
+app = FastAPI(title="ROOTS API", version="1.0.0", lifespan=_lifespan)
 app.include_router(library.router)
+
+# ponytail: process-local sliding-window rate limiter; swap for Redis/edge limits if multi-instance scaling needs global quotas.
+_RATE_BUCKETS: dict[str, deque[float]] = {}
+_RATE_LOCK = Lock()
+
+
+def _rate_limit(request: Request, bucket: str, max_calls: int, window_seconds: int = 60) -> None:
+    host = request.client.host if request.client else "unknown"
+    key = f"{bucket}:{host}"
+    now = time.monotonic()
+    cutoff = now - window_seconds
+    with _RATE_LOCK:
+        dq = _RATE_BUCKETS.get(key)
+        if dq is None:
+            if len(_RATE_BUCKETS) > 4096:
+                stale = [k for k, v in _RATE_BUCKETS.items() if not v or v[-1] < cutoff]
+                for k in stale:
+                    _RATE_BUCKETS.pop(k, None)
+            dq = deque()
+            _RATE_BUCKETS[key] = dq
+        while dq and dq[0] < cutoff:
+            dq.popleft()
+        if len(dq) >= max_calls:
+            raise HTTPException(429, "Too many requests. Please wait a moment and try again.")
+        dq.append(now)
 
 _origins = [o.strip() for o in os.environ.get(
     "ROOTS_ORIGINS",
@@ -388,7 +435,8 @@ class LoginIn(BaseModel):
 
 @app.post("/api/auth/signup")
 @app.post("/api/signup")
-def signup(body: SignupIn, response: Response, session: Session = Depends(get_session)):
+def signup(body: SignupIn, request: Request, response: Response, session: Session = Depends(get_session)):
+    _rate_limit(request, "auth", 30, 60)
     email = body.email.lower()
     if session.query(db.User).filter_by(email=email).one_or_none():
         raise HTTPException(409, "An account already exists for that email address.")
@@ -403,7 +451,8 @@ def signup(body: SignupIn, response: Response, session: Session = Depends(get_se
 
 @app.post("/api/auth/login")
 @app.post("/api/login")
-def login(body: LoginIn, response: Response, session: Session = Depends(get_session)):
+def login(body: LoginIn, request: Request, response: Response, session: Session = Depends(get_session)):
+    _rate_limit(request, "auth", 30, 60)
     user = session.query(db.User).filter_by(email=body.email.lower()).one_or_none()
     if not user or not verify_password(body.password, user.password_hash):
         raise HTTPException(401, "That email and password combination was not recognised.")
@@ -470,8 +519,8 @@ def places(session: Session = Depends(get_session)):
 
 @app.get("/api/categories")
 def categories(session: Session = Depends(get_session)):
-    present = {i.category for i in session.query(db.Item.category).all()}
-    present |= {c.category for c in session.query(db.Contribution.category).all()}
+    present = {row[0] for row in session.query(db.Item.category).distinct().all()}
+    present |= {row[0] for row in session.query(db.Contribution.category).distinct().all()}
     ordered = [slug for slug in categorise.TAXONOMY if slug in present]
     ordered += sorted(s for s in present if s not in categorise.TAXONOMY and s != UNCATEGORISED)
     if UNCATEGORISED in present:
@@ -481,8 +530,8 @@ def categories(session: Session = Depends(get_session)):
 
 @app.get("/api/languages")
 def languages(session: Session = Depends(get_session)):
-    codes = {a.language for a in session.query(db.Account).all()}
-    codes |= {c.language for c in session.query(db.Contribution).all()}
+    codes = {row[0] for row in session.query(db.Account.language).distinct().all()}
+    codes |= {row[0] for row in session.query(db.Contribution.language).distinct().all()}
     return sorted(codes)
 
 
@@ -531,10 +580,11 @@ def items(q: str = "", category: str = "", language: str = "", country: str = ""
         query = query.filter(db.Item.id.in_(
             select(db.Account.item_id).where(db.Account.language == language, db.Account.published.is_(True))))
     if q:
-        like = f"%{q}%"
+        escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        like = f"%{escaped}%"
         matched_accounts = select(db.Account.item_id).where(
-            or_(db.Account.title.like(like), db.Account.text.like(like)))
-        query = query.filter(or_(db.Item.title.like(like), db.Item.excerpt.like(like),
+            or_(db.Account.title.like(like, escape="\\"), db.Account.text.like(like, escape="\\")))
+        query = query.filter(or_(db.Item.title.like(like, escape="\\"), db.Item.excerpt.like(like, escape="\\"),
                                   db.Item.id.in_(matched_accounts)))
     total = query.count()
     if trending:
@@ -625,7 +675,8 @@ def item_versions(item_id: str, session: Session = Depends(get_session)):
 
 
 @app.post("/api/items/{item_id}/view")
-def item_view(item_id: str, session: Session = Depends(get_session)):
+def item_view(item_id: str, request: Request, session: Session = Depends(get_session)):
+    _rate_limit(request, "view", 120, 60)
     item = _get_item(session, item_id)
     item.view_count = (item.view_count or 0) + 1
     session.commit()
@@ -640,6 +691,7 @@ class ReportIn(BaseModel):
 @app.post("/api/accounts/{account_id}/report")
 def report_account(account_id: str, body: ReportIn, request: Request,
                    session: Session = Depends(get_session)):
+    _rate_limit(request, "report", 20, 60)
     account = session.get(db.Account, account_id)
     if not account:
         raise HTTPException(404, "Account not found.")
@@ -743,6 +795,7 @@ def analyze_contribution(body: ContributionIn, request: Request,
 @app.post("/api/contributions", status_code=201)
 def submit_contribution(body: ContributionIn, request: Request, response: Response,
                         session: Session = Depends(get_session)):
+    _rate_limit(request, "contribute", 20, 60)
     user = require_user(request, session)
     place_id = body.validate(session, save_place=True)
     existing = _existing_contribution(
@@ -836,6 +889,8 @@ def replace_contribution(cid: str, body: ContributionIn, request: Request, respo
         raise HTTPException(403, "Only the contributor can revise this account.")
     if old.status == "approved":
         raise HTTPException(422, "An approved account cannot be replaced this way.")
+    if old.status == "withdrawn":
+        raise HTTPException(409, "A withdrawn account cannot be revised. Submit a new account instead.")
     place_id = body.validate(session, save_place=True)
     new = db.Contribution(author_id=user.id, status="pending", replaces_id=old.id)
     _apply_input(new, body, place_id)
@@ -867,9 +922,39 @@ def withdraw_contribution(cid: str, request: Request, session: Session = Depends
     c = _get_contribution(session, cid, user)
     if c.author_id != user.id:
         raise HTTPException(403, "Only the contributor can withdraw this account.")
+    if c.status == "withdrawn":
+        return {"ok": True}
+    was_approved = c.status == "approved"
+    original_title, original_text, original_lang = c.title, c.text, c.language
+    story_id = c.story_id
     c.status = "withdrawn"
     c.text = ""
     c.attribution = None
+    c.updated_at = _now()
+    if was_approved and story_id:
+        matched = (
+            session.query(db.Account)
+            .filter_by(item_id=story_id, published=True)
+            .all()
+        )
+        changed_item = False
+        for acc in matched:
+            if acc.id == c.id or (
+                acc.title == original_title
+                and acc.language == original_lang
+                and acc.text == original_text
+            ):
+                acc.published = False
+                acc.text = ""
+                acc.attribution = None
+                changed_item = True
+        if changed_item:
+            session.flush()
+            item = session.get(db.Item, story_id)
+            if item:
+                if item.excerpt == original_text[:240] or item.folio == f"Auto-{c.id}":
+                    item.excerpt = ""
+                _append_item_version(session, item)
     session.commit()
     return {"ok": True}
 
@@ -1159,10 +1244,11 @@ def _sql_dump() -> str:
     if db.provider_name() != "sqlite":
         raise HTTPException(501, "SQL backup export is available for the SQLite demo database.")
     lines = []
-    for line in db.engine().connect().connection.iterdump():
-        if line.startswith("INSERT INTO sessions") or line.startswith('INSERT INTO "sessions"'):
-            continue  # active sessions are never exported
-        lines.append(line)
+    with db.engine().connect() as connection:
+        for line in connection.connection.iterdump():
+            if line.startswith("INSERT INTO sessions") or line.startswith('INSERT INTO "sessions"'):
+                continue  # active sessions are never exported
+            lines.append(line)
     return "\n".join(lines) + "\n"
 
 
@@ -1282,20 +1368,4 @@ app.mount("/assets", StaticFiles(directory=PROJECT_ROOT / "assets", check_dir=Fa
 # automatic-categorisation pass over any uncategorised records.
 # --------------------------------------------------------------------------
 
-@app.on_event("startup")
-def _startup() -> None:
-    db.init_db()
-    if os.environ.get("VERCEL") or db.provider_name() == "turso":
-        return
-    session = db.session_factory()()
-    try:
-        from . import seed as _seed
-        _seed.seed_if_empty(session)
-        items = session.query(db.Item).all()
-        for item in items:
-            item.text = "\n\n".join(a.text for a in published_accounts(session, item.id))
-        contributions = session.query(db.Contribution).all()
-        categorise.backfill(items, contributions)
-        session.commit()
-    finally:
-        session.close()
+# Startup logic moved to _lifespan above.

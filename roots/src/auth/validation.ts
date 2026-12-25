@@ -21,8 +21,8 @@ export interface PasswordStrength {
   label: 'Too short' | 'Weak' | 'Fair' | 'Good' | 'Strong';
 }
 
-/** Minimum policy: 8+ characters. Length is the only thing that really helps. */
-export const MIN_PASSWORD_LENGTH = 8;
+/** Minimum policy: 10+ characters (matches backend signup/create-user validation). */
+export const MIN_PASSWORD_LENGTH = 10;
 
 export function assessPassword(value: string): PasswordStrength {
   if (value.length < MIN_PASSWORD_LENGTH) {

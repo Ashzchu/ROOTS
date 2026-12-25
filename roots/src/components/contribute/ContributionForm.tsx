@@ -201,6 +201,19 @@ export default function ContributionForm() {
     const scopeKey = `${userId ?? 'anon'}:${editParam ?? ''}`;
     if (draftHydratedFor === scopeKey) return;
 
+    if (editParam && !user) {
+      setServerError({
+        message: 'Sign in to load and revise that saved contribution.',
+        signIn: true,
+      });
+      setValues(EMPTY_VALUES);
+      setEditingId(undefined);
+      setDraftInfo(null);
+      setDraftSavedAt(null);
+      setDraftHydratedFor(scopeKey);
+      return;
+    }
+
     if (editParam && user) {
       let active = true;
       setLoadingEdit(true);

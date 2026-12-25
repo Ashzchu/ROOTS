@@ -112,11 +112,19 @@ export async function apiJson<T>(path: string, init: ApiRequestInit = {}): Promi
   }
 
   if (!response.ok) {
-    const serverMessage =
-      data !== null && typeof data === 'object' && 'message' in data &&
-      typeof (data as { message?: unknown }).message === 'string'
-        ? (data as { message: string }).message
-        : undefined;
+    let serverMessage: string | undefined;
+    if (data !== null && typeof data === 'object') {
+      const rec = data as { message?: unknown; detail?: unknown };
+      if (typeof rec.message === 'string') {
+        serverMessage = rec.message;
+      } else if (typeof rec.detail === 'string') {
+        serverMessage = rec.detail;
+      } else if (Array.isArray(rec.detail) && rec.detail.length > 0) {
+        const first = rec.detail[0] as { msg?: unknown; message?: unknown } | undefined;
+        if (typeof first?.msg === 'string') serverMessage = first.msg;
+        else if (typeof first?.message === 'string') serverMessage = first.message;
+      }
+    }
     throw new ApiError('HTTP', serverMessage ?? `Request failed (${response.status}).`, response.status);
   }
 

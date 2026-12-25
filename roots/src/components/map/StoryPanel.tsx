@@ -93,8 +93,12 @@ export default function StoryPanel({ story, onClose, onOpenEntry }: StoryPanelPr
           <dd>{cat.label}</dd>
         </div>
         <div>
-          <dt>Contributor</dt>
-          <dd>{story.contributor}</dd>
+          <dt>{story.attribution === 'withheld' ? 'Attribution' : 'Contributor'}</dt>
+          <dd>
+            {story.attribution === 'withheld'
+              ? 'Withheld at the contributors’ request'
+              : story.contributor || 'Anonymous'}
+          </dd>
         </div>
       </dl>
 
