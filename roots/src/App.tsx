@@ -20,6 +20,22 @@ function InventoryRedirect() {
   return <Navigate replace to={{ pathname: '/libraries', search: params.toString(), hash: '#lib-shelves' }} />;
 }
 
+function SearchRedirect() {
+  const { search } = useLocation();
+  return <Navigate replace to={{ pathname: '/explore', search }} />;
+}
+
+function CorroborateRedirect() {
+  const params = new URLSearchParams(useLocation().search);
+  const id = params.get('id');
+  if (id && !params.get('story')) {
+    params.set('story', id);
+    params.delete('id');
+  }
+  const search = params.toString();
+  return <Navigate replace to={{ pathname: '/explore', search: search ? `?${search}` : '' }} />;
+}
+
 const router = createBrowserRouter([
   {
     path: '/',
@@ -27,10 +43,10 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <Home /> },
       { path: 'explore', element: <Explore /> },
-      { path: 'search', element: <Navigate to="/explore" replace /> },
+      { path: 'search', element: <SearchRedirect /> },
       { path: 'inventory', element: <InventoryRedirect /> },
       { path: 'inventory/:categoryId', element: <InventoryRedirect /> },
-      { path: 'corroborate', element: <Navigate to="/explore" replace /> },
+      { path: 'corroborate', element: <CorroborateRedirect /> },
       { path: 'libraries', element: <Libraries /> },
       { path: 'contribute', element: <Contribute /> },
       { path: 'sign-in', element: <SignIn /> },

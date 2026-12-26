@@ -111,7 +111,7 @@ export default function Explore() {
           </p>
         </div>
 
-        <UnifiedSearch destination="explore" />
+        <UnifiedSearch destination="explore" initialQuery={searchParams.get('q') ?? ''} />
       </div>
 
       <div className="page explore__layout">

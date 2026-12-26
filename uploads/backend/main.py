@@ -566,15 +566,26 @@ def items(q: str = "", category: str = "", language: str = "", country: str = ""
         imported = db.Item.id.startswith(library_entries.PREFIX)
         query = query.filter(imported if libraryOnly else ~imported)
     if category:
-        query = query.filter_by(category=category)
+        cat_raw = category.strip().casefold()
+        if cat_raw in categorise.TAXONOMY or cat_raw == UNCATEGORISED:
+            query = query.filter_by(category=cat_raw)
+        else:
+            alias_slugs = [
+                slug for slug, fe in categorise.BACKEND_TO_FRONTEND_CATEGORY.items()
+                if fe == cat_raw and slug != UNCATEGORISED
+            ]
+            if not alias_slugs:
+                raise HTTPException(422, f"Unknown category '{category.strip()}'.")
+            query = query.filter(db.Item.category.in_(alias_slugs))
     if placeId:
         query = query.filter_by(place_id=placeId)
     if country or state or district:
         locations = select(db.Place.id)
         for column, value in ((db.Place.country, country), (db.Place.state, state),
                               (db.Place.district, district)):
-            if value:
-                locations = locations.where(column == value)
+            cleaned = value.strip()
+            if cleaned:
+                locations = locations.where(func.lower(func.trim(column)) == cleaned.casefold())
         query = query.filter(db.Item.place_id.in_(locations))
     if language:
         query = query.filter(db.Item.id.in_(
@@ -837,8 +848,8 @@ def my_contributions(limit: int = Query(15, ge=1, le=100), offset: int = Query(0
                      request: Request = None, session: Session = Depends(get_session)):
     user = require_user(request, session)
     query = session.query(db.Contribution).filter_by(author_id=user.id)
-    total = query.count()
     rows = query.order_by(db.Contribution.updated_at.desc()).limit(limit).offset(offset).all()
+    total = len(rows) if offset == 0 and len(rows) < limit else query.count()
     return paged(_serialize_contribution_rows(session, rows), total, limit, offset)
 
 
@@ -848,8 +859,8 @@ def contribution_queue(status: str = "pending", limit: int = Query(15, ge=1, le=
                        session: Session = Depends(get_session)):
     require_role(request, session, ("steward", "programmer"))
     query = session.query(db.Contribution).filter_by(status=status)
-    total = query.count()
     rows = query.order_by(db.Contribution.updated_at.desc()).limit(limit).offset(offset).all()
+    total = len(rows) if offset == 0 and len(rows) < limit else query.count()
     return paged(_serialize_contribution_rows(session, rows), total, limit, offset)
 
 

@@ -25,8 +25,11 @@ export default function ResourceShelves({ tilt, openReader, savedIds, loading, f
   const [params, setParams] = useSearchParams();
   const [limit, setLimit] = useState(batch);
   const query = params.get('q') ?? '';
-  const category = params.get('category');
-  const selection = isCategoryId(category) ? category : 'all';
+  const rawCategory = params.get('category');
+  const normalizedCategory = rawCategory?.trim().toLowerCase() ?? '';
+  const hasCategoryParam = normalizedCategory.length > 0 && normalizedCategory !== 'all';
+  const invalidCategory = hasCategoryParam && !isCategoryId(normalizedCategory);
+  const selection = isCategoryId(normalizedCategory) ? normalizedCategory : 'all';
   const type = params.get('type');
   const savedOnly = params.has('saved');
   const country = params.get('country') || undefined;
@@ -41,9 +44,11 @@ export default function ResourceShelves({ tilt, openReader, savedIds, loading, f
     s.library?.type, s.library?.zone, s.attribution === 'permitted' ? s.contributor : '',
   ].join(' '))])), [records]);
   const words = fold(query).split(' ').filter(Boolean);
-  const matches = filterByLocation(inventoryStories(selection), { country, state, district, village })
-    .filter(s => (!savedOnly || savedIds.includes(s.id)) && (!type || s.library?.type === type)
-      && words.every(word => index.get(s.id)?.includes(word)));
+  const matches = invalidCategory
+    ? []
+    : filterByLocation(inventoryStories(selection), { country, state, district, village })
+        .filter(s => (!savedOnly || savedIds.includes(s.id)) && (!type || s.library?.type === type)
+          && words.every(word => index.get(s.id)?.includes(word)));
 
   function update(key: string, value: string) {
     const next = new URLSearchParams(params);
@@ -85,9 +90,11 @@ export default function ResourceShelves({ tilt, openReader, savedIds, loading, f
         onClear={() => update('country', '')} />
       <div className="lib-results">
         <span role="status">{loading ? 'Opening the Library…' : failed ? 'Some books could not load.'
+          : invalidCategory ? `Unknown category “${rawCategory?.trim()}”. Choose a valid category or return to the full Library.`
           : matches.length ? `${matches.length} ${matches.length === 1 ? 'book' : 'books'}`
           : savedOnly && !savedIds.length ? 'Open a book to save it to your reading list.' : 'No books match these filters.'}</span>
         {failed && <button onClick={() => window.location.reload()}>Retry</button>}
+        {invalidCategory && <button type="button" onClick={() => update('category', '')}>Show all books</button>}
         {params.size > 0 && <button onClick={() => {
           setLimit(batch);
           setParams({}, { replace: true, preventScrollReset: true });

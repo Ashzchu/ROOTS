@@ -548,11 +548,19 @@ export default function AuthPage({ mode }: AuthPageProps) {
                   />
                   <span className="check__text">
                     I agree to the{' '}
-                    <Link to="/terms" className="field__aside-link">
+                    <Link
+                      to="/terms"
+                      className="field__aside-link"
+                      tabIndex={isSignUp ? 0 : -1}
+                    >
                       terms of contribution
                     </Link>{' '}
                     and the{' '}
-                    <Link to="/privacy" className="field__aside-link">
+                    <Link
+                      to="/privacy"
+                      className="field__aside-link"
+                      tabIndex={isSignUp ? 0 : -1}
+                    >
                       privacy policy
                     </Link>
                     .

@@ -38,11 +38,27 @@ export default function UnifiedSearch({
   const { version: catalogueVersion } = useInventoryVersion();
   const navigate = useNavigate();
   const [query, setQueryLocal] = useState(initialQuery);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(initialQuery.trim()));
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 560px)').matches : false,
+  );
   const [activeIndex, setActiveIndex] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listId = useId();
+
+  useEffect(() => {
+    setQueryLocal(initialQuery);
+    if (initialQuery.trim()) setOpen(true);
+  }, [initialQuery]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 560px)');
+    const onChange = (event: MediaQueryListEvent) => setIsMobile(event.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   const hits = useMemo(() => searchAll(query, 12), [query, catalogueVersion]);
   const groups = useMemo(() => groupHits(hits), [hits]);
@@ -146,7 +162,11 @@ export default function UnifiedSearch({
           aria-activedescendant={
             open && flat[activeIndex] ? `${listId}-opt-${flat[activeIndex].id}` : undefined
           }
-          placeholder="Country, state, district, village, story, contributor…"
+          placeholder={
+            isMobile
+              ? 'Search places, stories…'
+              : 'Country, state, district, village, story, contributor…'
+          }
           autoComplete="off"
           value={query}
           onChange={(e) => {

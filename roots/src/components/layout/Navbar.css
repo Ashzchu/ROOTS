@@ -159,8 +159,9 @@
     left: 0;
     right: 0;
     top: 100%;
+    z-index: 2;
     padding: var(--space-2) var(--page-pad) var(--space-5);
-    background: rgba(246, 242, 232, 0.97);
+    background: #f6f2e8;
     border-top: 1px solid var(--hairline);
     border-bottom: 1px solid var(--hairline);
     box-shadow: var(--shadow-md);

@@ -414,3 +414,85 @@ def test_withdraw_unpublishes_and_security_guards(tmp_path, monkeypatch):
     assert statuses[-1] == 429
 
 
+def test_filter_consistency_and_submission_contract(tmp_path, monkeypatch):
+    db_path = tmp_path / "filters.sqlite3"
+    client = _make_app_client(monkeypatch, db_path)
+    main._RATE_BUCKETS.clear()
+
+    signup = client.post(
+        "/api/auth/signup",
+        json={"name": "Rohan Verma", "email": "rohan@example.org", "password": "strong-password-321"},
+    )
+    assert signup.status_code == 200
+
+    res = client.post(
+        "/api/contributions",
+        json=_valid_payload(
+            "Riverbank Folktale of Dawn",
+            (
+                "Long before the stone bridge crossed the river, boatmen recited a folktale about "
+                "a talking crane that guided lost rafts safely to the willow bank each misty dawn."
+            ),
+            category="folktales",
+            client_request_id="req-rohan-contract-1",
+        ),
+    )
+    assert res.status_code == 201
+    data = res.json()
+    # Explicit contract fields required by roots/src/services/contributionService.ts
+    assert isinstance(data["id"], str) and data["id"]
+    assert isinstance(data["status"], str) and data["status"] == "approved"
+    assert isinstance(data["storyId"], str) and data["storyId"]
+    assert isinstance(data["createdAt"], str) and data["createdAt"]
+    assert isinstance(data["updatedAt"], str) and data["updatedAt"]
+    assert isinstance(data["reviews"], list) and len(data["reviews"]) >= 1
+
+    # Duplicate response carries duplicate=True and same id/status/storyId
+    dup = client.post(
+        "/api/contributions",
+        json=_valid_payload(
+            "Riverbank Folktale of Dawn",
+            (
+                "Long before the stone bridge crossed the river, boatmen recited a folktale about "
+                "a talking crane that guided lost rafts safely to the willow bank each misty dawn."
+            ),
+            category="folktales",
+            client_request_id="req-rohan-contract-1",
+        ),
+    )
+    assert dup.status_code == 200
+    assert dup.json()["duplicate"] is True
+    assert dup.json()["id"] == data["id"]
+    assert dup.json()["status"] == "approved"
+
+    # Country filtering: case-insensitive + whitespace-trimmed
+    for q_country in ("india", "India", "INDIA", "  india  "):
+        r = client.get("/api/items", params={"libraryOnly": "false", "country": q_country})
+        assert r.status_code == 200, q_country
+        assert r.json()["total"] == 1, q_country
+
+    # Unknown country returns 200 / 0 items (archive gap)
+    gap = client.get("/api/items", params={"libraryOnly": "false", "country": "NoSuchLand"})
+    assert gap.status_code == 200 and gap.json()["total"] == 0
+
+    # Category aliases: folklore / Folklore / folktales all match
+    for q_cat in ("folklore", "Folklore", "FOLKLORE", "folktales"):
+        r = client.get("/api/items", params={"libraryOnly": "false", "category": q_cat})
+        assert r.status_code == 200, q_cat
+        assert r.json()["total"] == 1, q_cat
+
+    # Unsupported category returns HTTP 422
+    bad_cat = client.get("/api/items", params={"libraryOnly": "false", "category": "invalidcat"})
+    assert bad_cat.status_code == 422
+
+    # Combined filters + pagination + /mine single-page total optimization
+    combined = client.get(
+        "/api/items",
+        params={"libraryOnly": "false", "country": "india", "category": "folklore", "limit": 10, "offset": 0},
+    )
+    assert combined.status_code == 200 and combined.json()["total"] == 1
+    mine = client.get("/api/contributions/mine")
+    assert mine.status_code == 200 and mine.json()["total"] == 1
+
+
+

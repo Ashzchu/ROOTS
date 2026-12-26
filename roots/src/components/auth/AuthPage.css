@@ -176,17 +176,27 @@
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
   overflow: hidden;
   transition:
     grid-template-rows 420ms var(--ease-out),
     opacity 300ms var(--ease-out),
-    margin 420ms var(--ease-out);
+    margin 420ms var(--ease-out),
+    visibility 0s linear 420ms;
   margin-block: -9px;
 }
 
 .auth__fields[data-mode='sign-up'] {
   grid-template-rows: 1fr;
   opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    grid-template-rows 420ms var(--ease-out),
+    opacity 300ms var(--ease-out),
+    margin 420ms var(--ease-out),
+    visibility 0s linear 0s;
   margin-block: 0;
 }
 
