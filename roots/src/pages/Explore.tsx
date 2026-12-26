@@ -105,9 +105,9 @@ export default function Explore() {
             The illustrated <em>atlas</em>
           </h1>
           <p className="explore__lede">
-            Panorama, zoom and drag across the world. Pins mark where folklore has been
-            contributed — tap one to read its entry, or search for a place, a story or a
-            contributor.
+            Panorama, zoom and drag across the world. Pins mark the {mappedStories.length}{' '}
+            featured mapped stories — tap one to read its entry, search by place or story,
+            or browse the full catalogue in the Library.
           </p>
         </div>
 

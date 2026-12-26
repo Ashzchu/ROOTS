@@ -61,7 +61,6 @@ export default function AuthPage({ mode }: AuthPageProps) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
-  const [remember, setRemember] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
   const [status, setStatus] = useState<Status | null>(null);
@@ -159,7 +158,7 @@ export default function AuthPage({ mode }: AuthPageProps) {
 
       const result = isSignUp
         ? await signUp({ fullName, email, password, acceptedTerms })
-        : await signIn({ email, password, remember });
+        : await signIn({ email, password });
 
       setSubmitting(false);
 
@@ -189,7 +188,6 @@ export default function AuthPage({ mode }: AuthPageProps) {
       navigate,
       returnToDraft,
       password,
-      remember,
       submitting,
     ],
   );
@@ -200,13 +198,13 @@ export default function AuthPage({ mode }: AuthPageProps) {
     <section className="auth" aria-labelledby={`${uid}-title`}>
       <img
         className="auth__specimen auth__specimen--left"
-        src="/sketchbook/botany-left.png"
+        src="/sketchbook/botany-left.webp"
         alt=""
         aria-hidden="true"
       />
       <img
         className="auth__specimen auth__specimen--right"
-        src="/sketchbook/botany-right.png"
+        src="/sketchbook/botany-right.webp"
         alt=""
         aria-hidden="true"
       />
@@ -514,21 +512,6 @@ export default function AuthPage({ mode }: AuthPageProps) {
                 )}
               </div>
             </div>
-
-            {/* ---- Remember me, sign in only ---- */}
-            {!isSignUp && (
-              <div className="field field--check">
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    className="check__input"
-                    checked={remember}
-                    onChange={(e) => setRemember(e.target.checked)}
-                  />
-                  <span className="check__text">Remember me on this device</span>
-                </label>
-              </div>
-            )}
 
             {/* ---- Terms, sign up only ---- */}
             <div className="auth__fields" data-mode={mode} aria-hidden={!isSignUp}>

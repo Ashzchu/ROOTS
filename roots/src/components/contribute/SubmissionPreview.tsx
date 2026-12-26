@@ -1,6 +1,5 @@
-import type { ContributionValues, FilesByField } from '../../contributions/validation';
+import type { ContributionValues } from '../../contributions/validation';
 import {
-  FILE_FIELD_LABELS,
   accountBasisLabel,
   contributorTypeLabel,
 } from '../../contributions/validation';
@@ -10,7 +9,6 @@ import './SubmissionPreview.css';
 
 interface SubmissionPreviewProps {
   values: ContributionValues;
-  files: FilesByField;
 }
 
 /**
@@ -23,7 +21,7 @@ interface SubmissionPreviewProps {
  * unverified pending review. Nothing on this page calls a submission
  * historically verified.
  */
-export default function SubmissionPreview({ values, files }: SubmissionPreviewProps) {
+export default function SubmissionPreview({ values }: SubmissionPreviewProps) {
   const cat = values.category ? categoryById[values.category] : null;
   const placeParts = [values.village, values.district, values.state, values.country]
     .map((p) => p.trim())
@@ -35,9 +33,6 @@ export default function SubmissionPreview({ values, files }: SubmissionPreviewPr
       : values.contributorName.trim() || values.institutionName.trim() || 'Not yet given';
 
   const excerpt = values.description.trim();
-  const fileCounts = (Object.keys(files) as (keyof FilesByField)[])
-    .filter((k) => files[k].length > 0)
-    .map((k) => `${files[k].length} ${FILE_FIELD_LABELS[k].toLowerCase()}`);
 
   return (
     <aside className="submission-preview" aria-labelledby="submission-preview-title">
@@ -103,10 +98,6 @@ export default function SubmissionPreview({ values, files }: SubmissionPreviewPr
         <div>
           <dt>Credit</dt>
           <dd>{credit}</dd>
-        </div>
-        <div>
-          <dt>Attachments</dt>
-          <dd>{fileCounts.length ? fileCounts.join(' · ') : 'None'}</dd>
         </div>
       </dl>
 

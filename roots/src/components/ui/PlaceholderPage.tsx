@@ -40,7 +40,7 @@ export default function PlaceholderPage({
 
       <img
         className="placeholder__specimen"
-        src="/sketchbook/botany-right.png"
+        src="/sketchbook/botany-right.webp"
         alt=""
         aria-hidden="true"
       />

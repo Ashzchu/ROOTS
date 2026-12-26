@@ -7,7 +7,7 @@ export default function ContributeBand() {
     <section className="band" aria-labelledby="band-title">
       <img
         className="band__specimen"
-        src="/sketchbook/botany-left.png"
+        src="/sketchbook/botany-left.webp"
         alt=""
         aria-hidden="true"
       />

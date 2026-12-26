@@ -585,8 +585,8 @@
   font-family: var(--display);
   font-size: clamp(18px, 11cqw, 60px);
   font-weight: 400;
-  letter-spacing: 0;
-  word-spacing: 0.08em;
+  letter-spacing: 0.01em;
+  word-spacing: 0.14em;
   line-height: 1.08;
   text-wrap: balance;
 }
@@ -1462,7 +1462,7 @@
 .lib-results button:not(.lib-book-card) { padding: 4px 12px; font-size: 14px; }
 .lib-more { display: block; margin: 48px auto 0; }
 .lib-resources .lib-cover-copy, .lib-reader .lib-cover-copy { overflow-wrap: anywhere; }
-.lib-resources .lib-cover-title { font-size: 9cqw; word-spacing: 0.08em; line-height: 1.1; }
+.lib-resources .lib-cover-title { font-size: 9cqw; letter-spacing: 0.01em; word-spacing: 0.14em; line-height: 1.1; }
 .lib-resources .lib-cover-subtitle { font-size: 5.1cqw; }
 .lib-resources .lib-cover-footer, .lib-resources .lib-cover-kicker { font-size: 4.4cqw; }
 .lib-resources .lib-cover-title, .lib-resources .lib-cover-subtitle {

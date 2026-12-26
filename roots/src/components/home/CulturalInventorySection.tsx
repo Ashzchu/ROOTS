@@ -13,7 +13,7 @@ import './CulturalInventorySection.css';
  * database does not hold.
  */
 export default function CulturalInventorySection() {
-  useInventoryVersion();
+  const { loading } = useInventoryVersion();
   const totals = inventoryTotals();
   return (
     <section className="page inventory-section" aria-labelledby="inventory-section-title">
@@ -23,10 +23,11 @@ export default function CulturalInventorySection() {
           Six shelves, <em>kept by hand</em>
         </h2>
         <p className="inventory-section__lede">
-          Folklore, festivals, traditions, arts and crafts, cuisine and oral histories —
-          {totals.contributions} contributions from {totals.countries}{' '}
-          countries, shelved by the people who carry them. Choose a shelf to read what it
-          holds, or browse the whole library by country and place.
+          Folklore, festivals, traditions, arts and crafts, cuisine and oral histories —{' '}
+          {loading
+            ? `${totals.contributions} featured contributions from ${totals.countries} countries while the full Library loads.`
+            : `${totals.contributions} total Library contributions from ${totals.countries} countries, shelved by the people who carry them.`}{' '}
+          Choose a shelf to read what it holds, or browse the full Library by country and place.
         </p>
       </header>
 

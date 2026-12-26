@@ -89,5 +89,11 @@ export function useAtlasLocation({ country, state, district, village }: Contribu
         <CitySearch key={key} country={country} choose={setSelected} />
       </>}
   </div>;
-  return { panel, mapId: selected?.id, needsChoice: active && !pin };
+  return {
+    panel,
+    mapId: selected?.id,
+    pending: active && !result,
+    status: result?.status,
+    needsChoice: active && !pin,
+  };
 }

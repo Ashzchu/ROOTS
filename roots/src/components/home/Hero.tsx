@@ -14,13 +14,13 @@ export default function Hero() {
       {/* Delicate botanical specimens, as in the reference's lower corners. */}
       <img
         className="hero__botany hero__botany--left"
-        src="/sketchbook/botany-left.png"
+        src="/sketchbook/botany-left.webp"
         alt=""
         aria-hidden="true"
       />
       <img
         className="hero__botany hero__botany--right"
-        src="/sketchbook/botany-right.png"
+        src="/sketchbook/botany-right.webp"
         alt=""
         aria-hidden="true"
       />

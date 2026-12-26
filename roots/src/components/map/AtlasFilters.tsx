@@ -27,7 +27,7 @@ export default function AtlasFilters({
   return (
     <div className="filters" role="group" aria-label="Filter by cultural category">
       <div className="filters__head">
-        <p className="section-label filters__label">Categories</p>
+        <p className="section-label filters__label">Featured categories</p>
         <button
           type="button"
           className="filters__all"

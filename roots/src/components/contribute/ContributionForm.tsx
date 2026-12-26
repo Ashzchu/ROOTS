@@ -12,7 +12,6 @@ import { categories, type CategoryId } from '../../map/categories';
 import {
   ACCOUNT_BASES,
   CONTRIBUTOR_TYPES,
-  EMPTY_FILES,
   EMPTY_VALUES,
   errorCount,
   hasErrors,
@@ -21,7 +20,6 @@ import {
   type ContributorType,
   type ContributionValues,
   type FieldErrors,
-  type FilesByField,
 } from '../../contributions/validation';
 import {
   downloadSubmissionCopy,
@@ -39,7 +37,6 @@ import { useAuthUser } from '../../services/authService';
 import { useAtlasLocation } from './AtlasLocation';
 import { apiGet, apiJson } from '../../services/apiClient';
 import type { BackendContributionDetail, BackendContributionListItem } from '../../services/backendTypes';
-import FileField from './FileField';
 import SubmissionPreview from './SubmissionPreview';
 import './ContributionForm.css';
 
@@ -90,23 +87,7 @@ function draftFromDetail(
 }
 
 
-type FileMeta = { field: string; name: string; size: number; type: string };
-
-function filesMeta(files: FilesByField): FileMeta[] {
-  const out: FileMeta[] = [];
-  (Object.keys(files) as (keyof FilesByField)[]).forEach((kind) =>
-    files[kind].forEach((f) =>
-      out.push({ field: kind, name: f.name, size: f.size, type: f.type || 'unknown' }),
-    ),
-  );
-  return out;
-}
-
 function domIdFor(field: string): string {
-  if (field === 'photographs' || field === 'audioRecordings' || field === 'documents') {
-    return `contribution-files-${field}`;
-  }
-  if (field === 'attachments') return 'contribution-files-photographs';
   return `contribution-${field}`;
 }
 
@@ -174,7 +155,7 @@ export default function ContributionForm() {
   const [loadingEdit, setLoadingEdit] = useState(false);
 
   const atlas = useAtlasLocation(values);
-  const [files, setFiles] = useState<FilesByField>(EMPTY_FILES);
+  const [placeNotice, setPlaceNotice] = useState<string | null>(null);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -184,10 +165,7 @@ export default function ContributionForm() {
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
 
   const [receipt, setReceipt] = useState<SubmissionReceipt | null>(null);
-  const [lastSubmitted, setLastSubmitted] = useState<{
-    values: ContributionValues;
-    files: FileMeta[];
-  } | null>(null);
+  const [lastSubmitted, setLastSubmitted] = useState<ContributionValues | null>(null);
   const [serverError, setServerError] = useState<{ message: string; signIn: boolean } | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
 
@@ -277,8 +255,7 @@ export default function ContributionForm() {
     setDraftHydratedFor(scopeKey);
   }, [authResolved, userId, editParam, draftHydratedFor, user]);
 
-  /* Keep an on-device draft of the text fields while writing. Files are
-     never drafted (they cannot be restored), and the UI says so. */
+  /* Keep an on-device draft while writing. */
   useEffect(() => {
     const scopeKey = `${userId ?? 'anon'}:${editParam ?? ''}`;
     if (!authResolved || draftHydratedFor !== scopeKey || loadingEdit) return;
@@ -302,9 +279,22 @@ export default function ContributionForm() {
     if (serverError) errorRef.current?.scrollIntoView({ block: 'center' });
   }, [serverError]);
 
+  useEffect(() => {
+    if (!placeNotice) return;
+    if (!atlas.needsChoice) {
+      setPlaceNotice(null);
+    } else if (!atlas.pending && placeNotice.startsWith('Checking this place')) {
+      setPlaceNotice(
+        atlas.status === 'error'
+          ? 'The Atlas place check could not finish. Retry in “Where it belongs” above, then submit again.'
+          : 'Confirm your place or choose the nearest listed city in “Where it belongs” above before submitting.',
+      );
+    }
+  }, [atlas.needsChoice, atlas.pending, atlas.status, placeNotice]);
+
   const errors: FieldErrors = useMemo(
-    () => validateContribution(values, files),
-    [values, files],
+    () => validateContribution(values),
+    [values],
   );
 
   const update = <K extends keyof ContributionValues>(field: K, value: ContributionValues[K]) =>
@@ -326,13 +316,13 @@ export default function ContributionForm() {
   const discardDraft = () => {
     clearDraft(userId);
     setValues(EMPTY_VALUES);
-    setFiles(EMPTY_FILES);
     setClientRequestId(createClientRequestId());
     setEditingId(undefined);
     setTouched({});
     setSubmitAttempted(false);
     setDraftInfo(null);
     setDraftSavedAt(null);
+    setPlaceNotice(null);
     if (editParam) {
       const next = new URLSearchParams(searchParams);
       next.delete('edit');
@@ -341,7 +331,7 @@ export default function ContributionForm() {
   };
 
   const onDownloadCopy = () => {
-    downloadSubmissionCopy(values, filesMeta(files));
+    downloadSubmissionCopy(values);
   };
 
   const onSubmit = async (event: FormEvent) => {
@@ -350,7 +340,6 @@ export default function ContributionForm() {
 
     const allTouched: Record<string, boolean> = {};
     Object.keys(EMPTY_VALUES).forEach((k) => (allTouched[k] = true));
-    allTouched.photographs = allTouched.audioRecordings = allTouched.documents = true;
     setTouched(allTouched);
     setSubmitAttempted(true);
     setServerError(null);
@@ -364,14 +353,22 @@ export default function ContributionForm() {
     }
 
     if (atlas.needsChoice) {
+      setPlaceNotice(
+        atlas.pending
+          ? 'Checking this place in the Atlas — please wait a moment for it to finish, then click Submit again.'
+          : atlas.status === 'error'
+            ? 'The Atlas place check could not finish. Retry in “Where it belongs” above, then submit again.'
+            : 'Confirm your place or choose the nearest listed city in “Where it belongs” above before submitting.',
+      );
       const panel = document.getElementById('contribution-map');
       panel?.focus();
       panel?.scrollIntoView({ block: 'center' });
       return;
     }
+    setPlaceNotice(null);
     submittingRef.current = true;
     setSubmitting(true);
-    const result = await submitContribution(values, files, atlas.mapId, {
+    const result = await submitContribution(values, atlas.mapId, {
       clientRequestId,
       replaceId: editingId,
     });
@@ -385,7 +382,7 @@ export default function ContributionForm() {
       return;
     }
 
-    setLastSubmitted({ values, files: filesMeta(files) });
+    setLastSubmitted(values);
     setReceipt(result.receipt);
     if (result.receipt.reviewStatus === 'changes_requested') {
       // Keep the draft bound to the saved DB record so resubmitting revises it via PATCH
@@ -414,7 +411,6 @@ export default function ContributionForm() {
     setEditingId(undefined);
     setClientRequestId(createClientRequestId());
     setValues(EMPTY_VALUES);
-    setFiles(EMPTY_FILES);
     setTouched({});
     setSubmitAttempted(false);
     if (editParam) {
@@ -445,7 +441,7 @@ export default function ContributionForm() {
                     minute: '2-digit',
                   })})`
                 : ''}
-              . Attachments are not kept in drafts — please reattach any files.
+              .
               <button type="button" className="contribution__draft-discard" onClick={discardDraft}>
                 Discard draft
               </button>
@@ -497,8 +493,8 @@ export default function ContributionForm() {
                 {receipt.duplicate
                   ? 'This contribution was already saved in the database — no duplicate was created. '
                   : ''}
-                “{lastSubmitted.values.title}” has been saved to the database under the provenance you stated (
-                {ACCOUNT_BASES.find((b) => b.id === lastSubmitted.values.accountBasis)?.label ??
+                “{lastSubmitted.title}” has been saved to the database under the provenance you stated (
+                {ACCOUNT_BASES.find((b) => b.id === lastSubmitted.accountBasis)?.label ??
                   'your stated basis'}
                 ). {receipt.reason}
               </p>
@@ -511,13 +507,7 @@ export default function ContributionForm() {
                 <button
                   type="button"
                   className="btn btn--secondary btn--md"
-                  onClick={() =>
-                    downloadSubmissionCopy(
-                      lastSubmitted.values,
-                      lastSubmitted.files,
-                      receipt,
-                    )
-                  }
+                  onClick={() => downloadSubmissionCopy(lastSubmitted, receipt)}
                 >
                   Download your copy
                 </button>
@@ -1065,57 +1055,10 @@ export default function ContributionForm() {
               </Field>
             </section>
 
-            {/* ---------- 6 · Attachments ---------- */}
-            <section className="contribution__section" aria-labelledby="contribution-s6">
+            {/* ---------- 6 · Declaration + submit ---------- */}
+            <section className="contribution__section contribution__declare" aria-labelledby="contribution-s6">
               <h2 id="contribution-s6" className="contribution__section-title">
                 <span className="contribution__index" aria-hidden="true">6</span>
-                Photographs, recordings and documents
-              </h2>
-              <p className="contribution__section-lede">
-                All optional. Up to five files of each kind, 25 MB per file, 50 MB per
-                submission. Attachments travel with the account and are kept with it.
-              </p>
-
-              <div className="contribution__files">
-                <FileField
-                  kind="photographs"
-                  title="Photographs"
-                  hint="Places, performers, objects — the setting the story belongs to."
-                  accept="image/*,.heic"
-                  files={files.photographs}
-                  error={showError('photographs')}
-                  onChange={(next) => setFiles((f) => ({ ...f, photographs: next }))}
-                />
-                <FileField
-                  kind="audioRecordings"
-                  title="Audio recordings"
-                  hint="A telling in the teller’s own voice, where you have permission to share it."
-                  accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac"
-                  files={files.audioRecordings}
-                  error={showError('audioRecordings')}
-                  onChange={(next) => setFiles((f) => ({ ...f, audioRecordings: next }))}
-                />
-                <FileField
-                  kind="documents"
-                  title="Documents"
-                  hint="Field notes, transcriptions, scans — anything the account rests on."
-                  accept=".pdf,.doc,.docx,.txt,.rtf,.odt"
-                  files={files.documents}
-                  error={showError('documents')}
-                  onChange={(next) => setFiles((f) => ({ ...f, documents: next }))}
-                />
-                {showError('attachments') && (
-                  <p className="contribution__error" role="alert">
-                    {showError('attachments')}
-                  </p>
-                )}
-              </div>
-            </section>
-
-            {/* ---------- Declaration + submit ---------- */}
-            <section className="contribution__section contribution__declare" aria-labelledby="contribution-s7">
-              <h2 id="contribution-s7" className="contribution__section-title">
-                <span className="contribution__index" aria-hidden="true">7</span>
                 Declaration
               </h2>
 
@@ -1134,9 +1077,9 @@ export default function ContributionForm() {
                   />
                   <span className="contribution__check-text">
                     I confirm this account is shared in good faith, that I have the right to
-                    share it — including any attachments — and I understand ROOTS will store
-                    it as received and consider it for <strong>automatic publication</strong>, and will
-                    not publish it under a name I have asked to keep private.
+                    share it, and I understand ROOTS will store it as received and consider it
+                    for <strong>automatic publication</strong>, and will not publish it under
+                    a name I have asked to keep private.
                   </span>
                 </label>
                 {showError('declaration') && (
@@ -1145,6 +1088,12 @@ export default function ContributionForm() {
                   </p>
                 )}
               </div>
+
+              {placeNotice && (
+                <p className="contribution__draft-note" role="status" aria-live="polite">
+                  {placeNotice}
+                </p>
+              )}
 
               <div className="contribution__submit-row">
                 <button
@@ -1176,7 +1125,7 @@ export default function ContributionForm() {
                       [],
                       { hour: '2-digit', minute: '2-digit' },
                     )}. It is not a submission until you send it below.`
-                  : 'While you write, a draft is kept on this device (text only — attachments are not saved). It is not a submission until you send it.'}
+                  : 'While you write, a draft is kept on this device. It is not a submission until you send it.'}
               </p>
               <p className="contribution__submit-note">
                 Firsthand and family accounts can be published without a link when they explain
@@ -1186,7 +1135,7 @@ export default function ContributionForm() {
           </form>
         </div>
 
-        <SubmissionPreview values={values} files={files} />
+        <SubmissionPreview values={values} />
       </div>
     </div>
   );

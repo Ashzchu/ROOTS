@@ -1,17 +1,24 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { createBrowserRouter, Navigate, RouterProvider, useLocation, useParams } from 'react-router-dom';
 import Layout from './components/layout/Layout';
 import Home from './pages/Home';
-import Explore from './pages/Explore';
-import Libraries from './pages/Libraries';
-import Contribute from './pages/Contribute';
-import SignIn from './pages/SignIn';
-import SignUp from './pages/SignUp';
-import StoryEntry from './pages/StoryEntry';
-import NotFound from './pages/NotFound';
-import { ForgotPassword, PrivacyPage, TermsPage } from './pages/InfoPages';
 import { useFolkloreVersion } from './services/folkloreService';
 import { fetchCurrentUser } from './services/authService';
+
+const Explore = lazy(() => import('./pages/Explore'));
+const Libraries = lazy(() => import('./pages/Libraries'));
+const Contribute = lazy(() => import('./pages/Contribute'));
+const SignIn = lazy(() => import('./pages/SignIn'));
+const SignUp = lazy(() => import('./pages/SignUp'));
+const StoryEntry = lazy(() => import('./pages/StoryEntry'));
+const NotFound = lazy(() => import('./pages/NotFound'));
+const ForgotPassword = lazy(() => import('./pages/InfoPages').then((m) => ({ default: m.ForgotPassword })));
+const PrivacyPage = lazy(() => import('./pages/InfoPages').then((m) => ({ default: m.PrivacyPage })));
+const TermsPage = lazy(() => import('./pages/InfoPages').then((m) => ({ default: m.TermsPage })));
+
+function lazyPage(node: ReactNode) {
+  return <Suspense fallback={null}>{node}</Suspense>;
+}
 
 function InventoryRedirect() {
   const { categoryId } = useParams();
@@ -42,20 +49,20 @@ const router = createBrowserRouter([
     element: <Layout />,
     children: [
       { index: true, element: <Home /> },
-      { path: 'explore', element: <Explore /> },
+      { path: 'explore', element: lazyPage(<Explore />) },
       { path: 'search', element: <SearchRedirect /> },
       { path: 'inventory', element: <InventoryRedirect /> },
       { path: 'inventory/:categoryId', element: <InventoryRedirect /> },
       { path: 'corroborate', element: <CorroborateRedirect /> },
-      { path: 'libraries', element: <Libraries /> },
-      { path: 'contribute', element: <Contribute /> },
-      { path: 'sign-in', element: <SignIn /> },
-      { path: 'sign-up', element: <SignUp /> },
-      { path: 'story/:id', element: <StoryEntry /> },
-      { path: 'forgot-password', element: <ForgotPassword /> },
-      { path: 'terms', element: <TermsPage /> },
-      { path: 'privacy', element: <PrivacyPage /> },
-      { path: '*', element: <NotFound /> },
+      { path: 'libraries', element: lazyPage(<Libraries />) },
+      { path: 'contribute', element: lazyPage(<Contribute />) },
+      { path: 'sign-in', element: lazyPage(<SignIn />) },
+      { path: 'sign-up', element: lazyPage(<SignUp />) },
+      { path: 'story/:id', element: lazyPage(<StoryEntry />) },
+      { path: 'forgot-password', element: lazyPage(<ForgotPassword />) },
+      { path: 'terms', element: lazyPage(<TermsPage />) },
+      { path: 'privacy', element: lazyPage(<PrivacyPage />) },
+      { path: '*', element: lazyPage(<NotFound />) },
     ],
   },
 ]);

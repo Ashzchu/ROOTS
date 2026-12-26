@@ -4,7 +4,7 @@
  *
  * The signed-in form submits its location and account in one request.
  * The server resolves existing places and holds new ones for review.
- * Attachments stay on the device because the API accepts JSON only.
+ * Written accounts are submitted directly as JSON.
  *
  * - text ← description; translatedVersion, when present, is appended
  *   verbatim under a “Translated version” marker (no words altered).
@@ -23,7 +23,7 @@
  * The server assigns the receipt and decides whether to publish.
  */
 
-import type { ContributionValues, FilesByField } from '../contributions/validation';
+import type { ContributionValues } from '../contributions/validation';
 import type { PublicSubmission } from '../corroboration/accounts';
 import { apiConfig } from '../config/apiConfig';
 import { apiFetch, ApiError } from './apiClient';
@@ -34,7 +34,6 @@ export type SubmitErrorCode =
   | 'TOO_LARGE'
   | 'RATE_LIMITED'
   | 'AUTH_REQUIRED'
-  | 'ATTACHMENTS_UNSUPPORTED'
   | 'NETWORK'
   | 'SERVER'
   | 'UNKNOWN';
@@ -69,8 +68,6 @@ const MESSAGES: Record<SubmitErrorCode, string> = {
   TOO_LARGE: 'This account is too large for the submissions service. Shorten the text and try again.',
   RATE_LIMITED: 'Too many submissions in a short time. Please wait a moment and try again.',
   AUTH_REQUIRED: 'Sign in to send your account. Your draft will reopen after sign-in.',
-  ATTACHMENTS_UNSUPPORTED:
-    'The archive’s submission service currently accepts the written account only — attachments can’t be sent yet. Nothing was sent and your draft (including files) is preserved; remove the attachments to send the text.',
   NETWORK: 'Could not reach the submissions service. Check your connection and try again — your draft is preserved.',
   SERVER: 'The submissions service reported an error. Your draft is preserved — please try again.',
   UNKNOWN: 'Something went wrong while sending. Your draft is preserved — please try again.',
@@ -219,7 +216,6 @@ function toBackendInput(
 /** A JSON snapshot of a submission — the contributor's own preserved copy. */
 export function submissionCopy(
   values: ContributionValues,
-  filesMeta: { field: string; name: string; size: number; type: string }[],
   receipt?: SubmissionReceipt,
 ) {
   return {
@@ -227,17 +223,15 @@ export function submissionCopy(
     note: 'Copy of the contribution as entered. Publication does not verify historical accuracy.',
     receipt: receipt ?? undefined,
     fields: { ...values },
-    attachments: filesMeta,
   };
 }
 
 /** Download that snapshot as a .json file. Works with or without a backend. */
 export function downloadSubmissionCopy(
   values: ContributionValues,
-  filesMeta: { field: string; name: string; size: number; type: string }[],
   receipt?: SubmissionReceipt,
 ): void {
-  const payload = submissionCopy(values, filesMeta, receipt);
+  const payload = submissionCopy(values, receipt);
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -254,10 +248,6 @@ export function downloadSubmissionCopy(
 /* Submission                                                          */
 /* ------------------------------------------------------------------ */
 
-function hasAttachments(files: FilesByField): boolean {
-  return (Object.keys(files) as (keyof FilesByField)[]).some((k) => files[k]?.length > 0);
-}
-
 /**
  * Send one contribution. Resolves — never throws — with either a server
  * receipt or a typed failure the UI can explain honestly. The form
@@ -265,19 +255,11 @@ function hasAttachments(files: FilesByField): boolean {
  */
 export async function submitContribution(
   values: ContributionValues,
-  files: FilesByField,
   mapId?: number,
   options: SubmitOptions = {},
 ): Promise<SubmitResult> {
   if (!apiConfig.isConfigured) {
     return { ok: false, code: 'NOT_CONFIGURED', message: MESSAGES.NOT_CONFIGURED };
-  }
-
-  // The backend endpoint accepts no files (evidenced JSON input). Sending
-  // the text while silently dropping attachments would misrepresent what
-  // was stored — refuse here, draft intact, and say why.
-  if (hasAttachments(files)) {
-    return { ok: false, code: 'ATTACHMENTS_UNSUPPORTED', message: MESSAGES.ATTACHMENTS_UNSUPPORTED };
   }
 
   const endpoint = options.replaceId

@@ -494,5 +494,37 @@ def test_filter_consistency_and_submission_contract(tmp_path, monkeypatch):
     mine = client.get("/api/contributions/mine")
     assert mine.status_code == 200 and mine.json()["total"] == 1
 
+    # Issue #18: frontend 'traditions' alias includes both 'traditions' and 'rituals'
+    # while canonical 'rituals' still returns only 'rituals'.
+    trad = client.post(
+        "/api/contributions",
+        json=_valid_payload(
+            "Village Lamp Tradition",
+            (
+                "Each evening families hang brass oil lamps along the stone veranda steps and "
+                "sing a short blessing handed down through four generations in our hill town."
+            ),
+            category="traditions",
+            client_request_id="req-rohan-trad-1",
+        ),
+    )
+    rit = client.post(
+        "/api/contributions",
+        json=_valid_payload(
+            "Solstice River Ritual",
+            (
+                "At first light during the winter solstice, elders gather reeds by the riverbank "
+                "and release woven floats with turmeric and rice before the morning bell rings."
+            ),
+            category="rituals",
+            client_request_id="req-rohan-rit-1",
+        ),
+    )
+    assert trad.status_code == 201 and rit.status_code == 201
+    assert client.get("/api/items", params={"libraryOnly": "false", "category": "traditions"}).json()["total"] == 2
+    assert client.get("/api/items", params={"libraryOnly": "false", "category": "Traditions"}).json()["total"] == 2
+    assert client.get("/api/items", params={"libraryOnly": "false", "category": "rituals"}).json()["total"] == 1
+    assert client.get("/api/items", params={"libraryOnly": "false", "category": "rituals"}).json()["items"][0]["category"] == "rituals"
+
 
 

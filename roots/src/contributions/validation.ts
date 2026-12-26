@@ -101,105 +101,6 @@ export const EMPTY_VALUES: ContributionValues = {
 };
 
 /* ------------------------------------------------------------------ */
-/* Attachments                                                         */
-/* ------------------------------------------------------------------ */
-
-export type FileFieldKind = 'photographs' | 'audioRecordings' | 'documents';
-
-export type FilesByField = Record<FileFieldKind, File[]>;
-
-export const EMPTY_FILES: FilesByField = {
-  photographs: [],
-  audioRecordings: [],
-  documents: [],
-};
-
-export const FILE_FIELD_LABELS: Record<FileFieldKind, string> = {
-  photographs: 'Photographs',
-  audioRecordings: 'Audio recordings',
-  documents: 'Documents',
-};
-
-export const FILE_LIMITS = {
-  /** Per attachment group. */
-  perField: 5,
-  /** Any single file. */
-  maxFileBytes: 25 * 1024 * 1024,
-  /** Everything attached to one submission. */
-  maxTotalBytes: 50 * 1024 * 1024,
-} as const;
-
-const PHOTO_EXT = /\.(jpe?g|png|gif|webp|avif|heic)$/i;
-const AUDIO_EXT = /\.(mp3|wav|ogg|oga|m4a|flac)$/i;
-const DOCUMENT_EXT = /\.(pdf|docx?|txt|rtf|odt)$/i;
-
-export function isPhotograph(file: Pick<File, 'name' | 'type'>): boolean {
-  return file.type.startsWith('image/') || PHOTO_EXT.test(file.name);
-}
-
-export function isAudioRecording(file: Pick<File, 'name' | 'type'>): boolean {
-  return file.type.startsWith('audio/') || AUDIO_EXT.test(file.name);
-}
-
-export function isDocument(file: Pick<File, 'name' | 'type'>): boolean {
-  return (
-    file.type === 'application/pdf' ||
-    file.type.startsWith('text/') ||
-    file.type.includes('word') ||
-    file.type.includes('opendocument') ||
-    DOCUMENT_EXT.test(file.name)
-  );
-}
-
-const KIND_CHECKS: Record<FileFieldKind, (f: Pick<File, 'name' | 'type'>) => boolean> = {
-  photographs: isPhotograph,
-  audioRecordings: isAudioRecording,
-  documents: isDocument,
-};
-
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-export function validateFiles(files: FilesByField): FieldErrors {
-  const errors: FieldErrors = {};
-  let total = 0;
-
-  (Object.keys(files) as FileFieldKind[]).forEach((kind) => {
-    const list = files[kind];
-    total += list.reduce((n, f) => n + f.size, 0);
-
-    if (list.length > FILE_LIMITS.perField) {
-      errors[kind] = `Attach at most ${FILE_LIMITS.perField} ${FILE_FIELD_LABELS[kind].toLowerCase()} per submission.`;
-      return;
-    }
-    const wrongKind = list.find((f) => !KIND_CHECKS[kind](f));
-    if (wrongKind) {
-      const expected =
-        kind === 'photographs'
-          ? 'an image file (JPG, PNG, WebP…)'
-          : kind === 'audioRecordings'
-            ? 'an audio file (MP3, WAV, M4A, OGG…)'
-            : 'a document (PDF, DOC/DOCX, TXT…)';
-      errors[kind] = `“${wrongKind.name}” is not ${expected}. Remove it or attach it under the right heading.`;
-      return;
-    }
-    const tooBig = list.find((f) => f.size > FILE_LIMITS.maxFileBytes);
-    if (tooBig) {
-      errors[kind] = `“${tooBig.name}” is larger than 25 MB. Please attach a smaller copy.`;
-    }
-  });
-
-  if (total > FILE_LIMITS.maxTotalBytes) {
-    errors.attachments = 'Together the attachments are larger than 50 MB. Remove a file and try again.';
-  }
-
-  return errors;
-}
-
-/* ------------------------------------------------------------------ */
 /* Text fields                                                         */
 /* ------------------------------------------------------------------ */
 
@@ -210,11 +111,8 @@ export function isValidEmail(value: string): boolean {
 const MIN_DESCRIPTION = 60;
 const MAX_TEXT = 10000;
 
-export function validateContribution(
-  values: ContributionValues,
-  files: FilesByField,
-): FieldErrors {
-  const errors: FieldErrors = { ...validateFiles(files) };
+export function validateContribution(values: ContributionValues): FieldErrors {
+  const errors: FieldErrors = {};
   const t = (v: string) => v.trim();
 
   if (!t(values.title)) errors.title = 'Give the story or tradition a title.';

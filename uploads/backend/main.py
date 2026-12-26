@@ -567,16 +567,16 @@ def items(q: str = "", category: str = "", language: str = "", country: str = ""
         query = query.filter(imported if libraryOnly else ~imported)
     if category:
         cat_raw = category.strip().casefold()
-        if cat_raw in categorise.TAXONOMY or cat_raw == UNCATEGORISED:
-            query = query.filter_by(category=cat_raw)
-        else:
+        if cat_raw in categorise.FRONTEND_TO_BACKEND_CATEGORY:
             alias_slugs = [
                 slug for slug, fe in categorise.BACKEND_TO_FRONTEND_CATEGORY.items()
                 if fe == cat_raw and slug != UNCATEGORISED
             ]
-            if not alias_slugs:
-                raise HTTPException(422, f"Unknown category '{category.strip()}'.")
             query = query.filter(db.Item.category.in_(alias_slugs))
+        elif cat_raw in categorise.TAXONOMY or cat_raw == UNCATEGORISED:
+            query = query.filter_by(category=cat_raw)
+        else:
+            raise HTTPException(422, f"Unknown category '{category.strip()}'.")
     if placeId:
         query = query.filter_by(place_id=placeId)
     if country or state or district:

@@ -308,28 +308,34 @@ export async function fetchStories(
 }
 
 async function fetchCatalogue<T>(filters: Record<string, string | number | boolean>): Promise<T[]> {
-  const collected: T[] = [];
-  for (let page = 0; page < 100; page += 1) {
+  const pageSize = 100;
+  const fetchPage = async (offset: number): Promise<{ items: T[]; total: number }> => {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(filters)) {
       if (value !== '' && value !== false && value !== undefined) query.set(key, String(value));
     }
-    query.set('limit', '100');
-    query.set('offset', String(collected.length));
+    query.set('limit', String(pageSize));
+    query.set('offset', String(offset));
     // Retry only the interrupted read, keeping the pages already received.
     const readPage = () => apiGet<{ items: T[]; total: number }>(
       `/api/items?${query.toString()}`, { timeoutMs: 60000 },
     );
-    const result = await readPage().catch(async (error: unknown) => {
+    return readPage().catch(async (error: unknown) => {
       if (!(error instanceof ApiError) ||
           (error.code !== 'NETWORK' && (error.status ?? 0) < 500)) throw error;
       await new Promise(resolve => window.setTimeout(resolve, 650));
       return readPage();
     });
-    collected.push(...result.items);
-    if (!result.items.length || collected.length >= result.total) break;
+  };
+
+  const first = await fetchPage(0);
+  if (!first.items.length || first.items.length >= first.total) return first.items;
+  const offsets: number[] = [];
+  for (let offset = first.items.length; offset < first.total && offsets.length < 99; offset += pageSize) {
+    offsets.push(offset);
   }
-  return collected;
+  const rest = await Promise.all(offsets.map(fetchPage));
+  return [...first.items, ...rest.flatMap(page => page.items)];
 }
 
 /** One story detail from `GET /api/items/:id`, or `undefined` on 404. */

@@ -79,9 +79,8 @@ export function TermsPage() {
         <h2>What you are submitting</h2>
         <p>
           A contribution is a telling you have the right to share: a story,
-          song, custom, recipe, artwork, festival, or oral history, together
-          with photographs, audio, film, or documents that support it. Please
-          only upload material you created yourself or have permission to
+          song, custom, recipe, artwork, festival, or oral history. Please
+          only share material you created yourself or have permission to
           share.
         </p>
 
@@ -158,9 +157,8 @@ export function PrivacyPage() {
         <h2>Contributions</h2>
         <p>
           If you contribute a story, the details you provide — including your
-          contact email and any files you attach — are stored on the ROOTS
-          review server so the submission can be checked before anything is
-          published. Your contact email is never shown on the public entry,
+          contact email — are stored on the ROOTS review server so the
+          submission can be checked before anything is published. Your contact email is never shown on the public entry,
           and if you choose withheld attribution, your name is not published
           either. Reviewers see the full submission; the public sees only the
           published entry.

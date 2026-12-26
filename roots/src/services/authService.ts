@@ -53,7 +53,6 @@ export interface AuthUser {
 export interface SignInPayload {
   email: string;
   password: string;
-  remember: boolean;
 }
 
 export interface SignUpPayload {
@@ -227,8 +226,7 @@ export async function signOut(): Promise<void> {
 /**
  * Attempts a sign-in against the backend. With no backend configured
  * this always resolves to `NOT_CONFIGURED` — it never fabricates a
- * session. The `remember` flag has no backend equivalent (the session
- * cookie governs persistence) and is accepted for form compatibility.
+ * session. Sessions persist for 30 days via an HTTP-only cookie.
  */
 export async function signIn(payload: SignInPayload): Promise<AuthResult> {
   if (!apiConfig.isConfigured) return notConfigured();
